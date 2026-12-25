@@ -195,11 +195,11 @@ Each stage ends with something you can try.
 3. In the Vercel project, open Storage and add a Neon database in the same region as the functions. Connect it to Production only, so previews never touch the real library. This fills in `DATABASE_URL`.
 4. Deploy again. Each public deploy first creates or updates the tables, and stops with an explanation if the database or `VITE_CONTACT` is missing.
 5. Check that the forum, a drawing and a short code work on the deployed site, and that `x-vercel-cache` says `HIT` on the second identical `/api/drawings?rooms=` request.
-6. Before telling anyone about it, run `npm run load -- https://the-live-address`. It only reads, but it uses roughly 30,000 requests of the monthly allowance. Vercel normally puts previews behind a login, which this test cannot pass.
+6. Before telling anyone about it, run `npm run load -- https://the-live-address`. It only reads, but it uses roughly 16,000 requests of the monthly allowance. Vercel normally puts previews behind a login, which this test cannot pass.
 7. In Vercel's firewall, add a rate limit on `/api/` of 300 requests a minute per IP address. The server's own limits only cover saving. Add it after the load test, which it would block.
 8. Watch five new players try it without help.
 
-**Load test** (`npm run load`, 24 December 2026, M1 Pro, database inside the same program, 200,000 drawings): about 1,000 requests a second with no failures, at 10, 50 and 200 at once. The slowest 5% took over 318 ms at 200 at once. Neon and Vercel are not measured yet.
+**Load test** (`npm run load`, 24 December 2026, M1 Pro, database inside the same program, 200,000 drawings): about 1,000 requests a second with no failures, at 10, 50 and 200 at once. The slowest 5% took over 318 ms at 200 at once. The live site on the same day: 976 requests a second at 50 at once, typically 49 ms and 67 ms for the slowest 5%, with no failures. At 200 at once from one computer, Vercel's attack protection blocked the tester, so that step now only runs locally.
 
 **Hosting plan** (allowances read on 24 December 2026)
 

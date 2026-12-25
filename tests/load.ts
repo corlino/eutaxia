@@ -10,8 +10,9 @@ import { sql } from 'drizzle-orm';
 import { runnerImport } from 'vite';
 
 const SECONDS = 8;
-const CROWDS = [10, 50, 200];
 const target = process.argv[2]?.replace(/\/$/, '');
+// Vercel takes 200 at once from one computer for an attack, and blocks that computer for a while.
+const CROWDS = target ? [10, 50] : [10, 50, 200];
 const roomName = () => randomBytes(32).toString('hex');
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
 
