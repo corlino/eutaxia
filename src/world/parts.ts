@@ -1,5 +1,5 @@
 import {
-  against, ARCH, archTop, at, BALCONY, BOOK, bookPlace, BRACKETS, CASE, CASING, CEILING, CEILING_BEAM, COLUMN_DISTANCE, COMPUTER, CORE, CORNICE, DESK, DOOR_ANGLES,
+  against, ARCH, archTop, at, BALCONY, BANDS, BOOK, bookPlace, bracketBeams, BRACKETS, CASE, CASING, CEILING, CEILING_BEAM, COLUMN, COLUMN_DISTANCE, COMPUTER, CORE, CORNICE, DESK, DOOR_ANGLES,
   DOOR_HALF, DOOR_HEIGHT, DRUMS, FRAME_DEPTH, GATEWAY_HALF, halfSide, KEYS, LANDING_FROM, LANDING_STEP, LANDING_TO, LANTERN, LEG, LEG_ONE_STEPS, legToWall,
   RAIL_HEIGHT, RISER, SLAB, SPACING, STAIR_END, STAIR_IN, STAIR_START, STAR, STEPS, TREAD, TREAD_THICKNESS, WALL_ANGLES, WALL_IN, WALL_OUT, type Point,
 } from './plan.ts';
@@ -160,14 +160,7 @@ function brackets(s: Solids, angle: number, from: number, along: number) {
     beam(from, along, from + 0.8, along, 4.02, 0.12);
     return beam(from + 0.75, along - 0.5, from + 0.75, along + 0.5, 4.08, 0.1);
   }
-  for (let tier = 0; tier < 3; tier++) {
-    const y = BRACKETS.low + 0.06 + tier * 0.2;
-    const out = from + 0.2 + tier * 0.29;
-    const half = 0.26 + tier * 0.11;
-    beam(from, along, out + 0.09, along, y, 0.11);
-    beam(out, along - half, out, along + half, y + 0.06, 0.09);
-    for (const side of [-1, 1]) beam(out - 0.065, along + side * (half - 0.05), out + 0.065, along + side * (half - 0.05), y + 0.13, 0.09);
-  }
+  for (const { a, b, y, size } of bracketBeams(from, along)) beam(...a, ...b, y, size);
 }
 
 /** Bronze and glass, hung from a bracket just above head height. */
@@ -218,15 +211,9 @@ function column(s: Solids, angle: number) {
   const [x, z] = at(angle, COLUMN_DISTANCE, 0);
   const sides = [16, 10, 6][s.level]!;
   const drum = (radius: number, low: number, high: number, material: Material = M.limestone, ends = {}) => s.drum(x, z, sides, radius, radius, low, high, material, ends);
-  // Anything wider than 0.575 would come through the corner of the room inside.
   if (s.level === 2) return drum(0.5, 0, CEILING, M.limestone, NO_ENDS);
-  drum(0.57, 0, 0.14, M.limestone, { bottom: false });
-  drum(0.535, 0.14, 0.28, M.limestone, { bottom: false });
-  drum(0.47, 0.28, 3.16, M.limestone, NO_ENDS);
-  drum(0.545, 3.16, 3.27);
-  drum(0.52, 3.27, 3.39, M.jade, NO_ENDS);
-  drum(0.56, 3.39, 3.51);
-  drum(0.47, 3.51, CEILING, M.limestone, NO_ENDS);
+  // The feet need no underside, and the shaft and the jade ring are covered at both ends.
+  COLUMN.forEach(([radius, low, high], i) => drum(radius, low, high, i === 4 ? M.jade : M.limestone, i < 2 ? { bottom: false } : i % 2 ? {} : NO_ENDS));
 }
 
 /** Everything both kinds of room share, apart from the floor. */
@@ -240,8 +227,8 @@ export function roomShell(level: Level): Solids {
       stairs(s, angle);
     }
     gateway(s, angle);
-    s.prism(band(angle, WALL_OUT, WALL_OUT + 0.08), CORNICE + 0.1, CEILING, M.limestone, { top: false });
-    s.prism(band(angle, WALL_OUT, WALL_OUT + 0.045), CORNICE, CORNICE + 0.1, M.jade, { top: false });
+    s.prism(band(angle, WALL_OUT, WALL_OUT + BANDS.limestone), BANDS.split, CEILING, M.limestone, { top: false });
+    s.prism(band(angle, WALL_OUT, WALL_OUT + BANDS.jade), CORNICE, BANDS.split, M.jade, { top: false });
     s.prism(band(angle, BALCONY - 0.17, BALCONY - 0.01), CEILING - 0.17, CEILING, M.walnut, { top: false });
     const { low, depth } = CEILING_BEAM;
     if (level < 2) {

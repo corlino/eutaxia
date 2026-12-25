@@ -1,7 +1,7 @@
 import type { Surface } from '../../server/shared.ts';
 import { DOORWAYS, typeOf } from '../engine/rooms.ts';
 import {
-  against, ARCH, archTop, at, BALCONY, BRACKETS, CASE, CASING, CEILING, CEILING_BEAM, COLUMN_DISTANCE, COLUMN_RADIUS, COMPUTER, CORE, CORNICE, DESK, DOOR_ANGLES, DOOR_HALF,
+  against, ARCH, archTop, at, BALCONY, BANDS, bracketBeams, BRACKETS, CASE, CASING, CEILING, CEILING_BEAM, COLUMN, COLUMN_DISTANCE, COMPUTER, CORE, CORNICE, DESK, DOOR_ANGLES, DOOR_HALF,
   DOOR_HEIGHT, DRUMS, FRAME_DEPTH, GATEWAY_HALF, halfSide, KEYS, LANDING_TO, LANTERN, LEG, RISER, SPACING, STAIR_END, STAIR_IN, STAR, stepAt, STEPS, STOREY, TREAD_THICKNESS,
   WALL_ANGLES, WALL_IN, WALL_OUT,
 } from './plan.ts';
@@ -119,11 +119,14 @@ const onFrame = (angle: number, along: number, y: number) => {
 };
 /** The board over a doorway is a little wider than the posts beside it. */
 const inLintel = (along: number, y: number) => Math.abs(along) < DOOR_HALF + CASING.width + CASING.lap && y > DOOR_HEIGHT - 0.01 && y < DOOR_HEIGHT + CASING.top;
+/** Two squares, one standing on its corner. */
+const onStar = (a: number, b: number) => a + b < STAR.radius || Math.max(a, b) < STAR.radius * Math.SQRT1_2;
 /** How far whatever is fixed to the outside of a wall stands out from it, or 0 for bare stone and openings. The same sizes as in parts.ts. */
 function standsOut(angle: number, along: number, y: number): number {
   const side = Math.abs(along);
   if (onFrame(angle, along, y)) return FRAME_DEPTH;
-  if (y > ARCH.spring) return Math.hypot(along, y - STAR.y) < STAR.radius ? 0.05 : 0;
+  if (y > CORNICE) return y > BANDS.split ? BANDS.limestone : BANDS.jade;
+  if (y > ARCH.spring) return onStar(side, Math.abs(y - STAR.y)) ? 0.05 : 0;
   if (isDoor(angle)) {
     if (inLintel(along, y)) return CASING.depth + 0.03;
     return side > DOOR_HALF && side < DOOR_HALF + CASING.width && y < DOOR_HEIGHT ? CASING.depth : 0;
@@ -132,8 +135,37 @@ function standsOut(angle: number, along: number, y: number): number {
   if (onShelfTop(angle, y)) return SHELF_TOP;
   return y < CASE.bottom || side > CASE.half ? 0.06 : 0;
 }
-/** Bands and brackets at the top of the outer walls. */
-const inTimber = (along: number, y: number) => y > CORNICE || (y > BRACKETS.low && BRACKETS.along.some((middle) => Math.abs(along - middle) < BRACKETS.half));
+/** Every beam under the balconies, as the lowest and highest distance out, distance along and height it fills. */
+const TIMBER = ANGLES.flatMap((angle) => [
+  { angle, beams: BRACKETS.along.flatMap((along) => bracketBeams(WALL_OUT, along)) },
+  { angle: angle + 30, beams: bracketBeams(COLUMN_DISTANCE + 0.5, 0) },
+]).map(({ angle, beams }) => ({
+  angle,
+  boxes: beams.map(({ a, b, y, size }) => {
+    const [wide, deep] = a[0] === b[0] ? [size / 2, 0] : [0, size / 2];
+    return [[a[0] - wide, b[0] + wide], [a[1] - deep, b[1] + deep], [y - size / 2, y + size / 2]] as const;
+  }),
+}));
+/** How far along a line of sight the first beam is, or Infinity. They are too thin to find by stepping along the line. */
+function toTimber(e: Vec, d: Vec): number {
+  let first = Infinity;
+  for (const { angle, boxes } of TIMBER) {
+    const from = against(angle, e.x, e.z);
+    const toward = against(angle, d.x, d.z);
+    const [start, step] = [[from.out, from.along, e.y], [toward.out, toward.along, d.y]];
+    for (const box of boxes) {
+      let [enter, leave] = [0, Infinity];
+      box.forEach(([low, high], k) => {
+        const [p, q] = [(low - start[k]!) / step[k]!, (high - start[k]!) / step[k]!];
+        if (step[k] === 0) return void (start[k]! > low && start[k]! < high || (leave = -1));
+        enter = Math.max(enter, Math.min(p, q));
+        leave = Math.min(leave, Math.max(p, q));
+      });
+      if (enter < leave) first = Math.min(first, enter);
+    }
+  }
+  return first;
+}
 /** Timber around the inside of a doorway. */
 const inCasing = (angle: number, along: number, y: number) => isDoor(angle) && (inLintel(along, y) || (Math.abs(along) < DOOR_HALF + CASING.width && y < DOOR_HEIGHT));
 const inBookcase = (angle: number, along: number, y: number) => !isDoor(angle) && Math.abs(along) < CASE.half && y < CASE.top;
@@ -164,7 +196,8 @@ function solidAt(x: number, y: number, z: number, isolated: boolean): boolean {
   if (reach > WALL_OUT && y < CEILING) {
     for (const angle of ANGLES) {
       const [cx, cz] = at(angle + 30, COLUMN_DISTANCE, 0);
-      if (Math.hypot(x - cx, z - cz) < COLUMN_RADIUS) return true;
+      const middle = Math.hypot(x - cx, z - cz);
+      if (COLUMN.some(([radius, low, high]) => middle < radius * 0.99 && y > low && y < high)) return true;
       if (y < LANTERN.low || y > LANTERN.high) continue;
       const { out, along } = against(angle, x, z);
       if (Math.hypot(out - LANTERN.out, Math.abs(along) - LANTERN.along) < LANTERN.radius) return true;
@@ -222,7 +255,7 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
     const { along } = against(ANGLES[side]!, p.x, p.z);
     const angle = ANGLES[side]!;
     if (!inDoorway(angle, along, p.y)) {
-      const drawable = p.y > 0 && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(standsOut(angle, along, p.y) || inTimber(along, p.y) || inBookcase(angle, along, p.y)));
+      const drawable = p.y > 0 && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(standsOut(angle, along, p.y) || inBookcase(angle, along, p.y)));
       offer(meets, drawable ? { surface: `${inside ? 'wall' : 'outer'}-${side}` as Surface, room: here, u: along, v: p.y } : null);
     }
   }
@@ -270,11 +303,11 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
       // Wells: stairs arrive through the floor by the walls, and leave through the ceiling by the doorways.
       const well = reach < WALL_IN && (down ? WALL_ANGLES : DOOR_ANGLES).some((angle) => inStrip(angle, p.x, p.z));
       const under = reach >= WALL_IN && reach <= WALL_OUT && !(down && doorway);
-      // Overhead, the beam round the room, the brackets and the lamp's fitting cover the stone.
-      const { out, along } = outs[facing]!;
+      // Overhead, the beam round the room, the bands and the lamp's fitting cover the stone.
+      const { out } = outs[facing]!;
       const covered = !down && (
         (reach > STAIR_IN - CEILING_BEAM.depth && reach < STAIR_IN) || Math.hypot(p.x, p.z) < 0.26 || out > BALCONY - 0.18 ||
-        (out > WALL_OUT && out < WALL_OUT + BRACKETS.reach && BRACKETS.along.some((middle) => Math.abs(along - middle) < BRACKETS.half))
+        (out > WALL_OUT && out < WALL_OUT + BANDS.limestone)
       );
       offer(t, well || under || covered ? null : { surface: down ? 'floor' : 'ceiling', room: here, u: p.x, v: p.z });
     } else if (down && doorway && !isolated && reach < SPACING - BALCONY) {
@@ -292,6 +325,7 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
 
   const found = spot as Spot | null; // TypeScript cannot see the assignments made inside `offer`
   if (!found || nearest > (drawing ? DRAWING_REACH : found.surface === 'ceiling' ? CEILING_REACH : REACH)) return null;
+  if (toTimber(e, d) < nearest) return null;
   for (let t = 0.05; t < nearest - 0.03; t += 0.025) {
     const p = point(t);
     if (solidAt(p.x, p.y, p.z, isolated)) return null;

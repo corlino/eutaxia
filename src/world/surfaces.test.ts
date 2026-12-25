@@ -3,7 +3,7 @@ import { drawingSchema, LIMITS, SURFACES } from '../../server/shared.ts';
 import { generator } from '../engine/random.ts';
 import { facingOf, kindAfter, typeOf, type RoomKind } from '../engine/rooms.ts';
 import { offset } from './neighbourhood.ts';
-import { archTop, at, BALCONY, CASING, DOOR_HALF, FRAME_DEPTH, LANTERN, SPACING, STAIR_IN, WALL_IN, WALL_OUT } from './plan.ts';
+import { archTop, at, BALCONY, CASING, CEILING, DOOR_HALF, FRAME_DEPTH, LANTERN, SPACING, STAIR_IN, WALL_IN, WALL_OUT } from './plan.ts';
 import { addInk, inParts, noInk, simplify, toUnits } from './strokes.ts';
 import { normalOf, onSurface, spotAt } from './surfaces.ts';
 import { trace } from './trace.ts';
@@ -58,7 +58,7 @@ describe('surfaces for drawing', () => {
     const front = (angle: number, along: number, y: number) => see(PLUS, at(angle, 6, along), flat(at(angle, WALL_OUT + FRAME_DEPTH, along), y))?.surface;
     expect(front(0, 1.45, 1.5)).toBe('frame-0');
     expect(front(60, -1.45, 1.5)).toBe('frame-1');
-    for (const angle of [0, 60]) expect(front(angle, 0, archTop(0) - 0.05)).toBe(`frame-${angle / 60}`);
+    for (const angle of [0, 60]) expect(front(angle, 0.3, archTop(0.3) - 0.05)).toBe(`frame-${angle / 60}`);
     // And the bare stone just above it.
     for (const angle of [0, 60]) expect(see(PLUS, at(angle, WALL_OUT + 0.9, 0.7), flat(at(angle, WALL_OUT, 0.7), 3.79))?.surface).toBe(`outer-${angle / 60}`);
     // Right up to the timber round a doorway: above it, and beside it. Not the timber itself.
@@ -72,6 +72,19 @@ describe('surfaces for drawing', () => {
     expect(outside(60, 2.5, 1.5)).toBeUndefined();
     expect(outside(0, 0, 3.1)).toBeUndefined(); // the star
     expect(outside(60, 1.7, 4)).toBeUndefined(); // the bands and brackets
+  });
+  it('run right up to the beams of a bracket, on the wall and overhead, but not through them', () => {
+    const eye = at(60, 5.5, 1);
+    const wall = (along: number, y: number) => see(PLUS, eye, flat(at(60, WALL_OUT, along), y))?.surface;
+    const above = (out: number, along: number, from = eye) => see(PLUS, from, flat(at(60, WALL_OUT + out, along), CEILING))?.surface;
+    expect(wall(1.5, 3.75)).toBe('outer-1');
+    expect(wall(1.86, 3.6)).toBeUndefined(); // the lowest beam
+    // Beside the bracket, where a whole box used to be blocked.
+    for (const out of [0.2, 0.4, 0.6]) expect(above(out, 1.4, at(60, 5.2, 1.2))).toBe('ceiling');
+    // From straight below, the stone between two crossbeams shows, and the beams hide what is above them.
+    expect(above(0.63, 0.25, at(60, WALL_OUT + 0.63, 0.25))).toBe('ceiling');
+    expect(above(0.78, 0.25, at(60, WALL_OUT + 0.78, 0.25))).toBeUndefined();
+    expect(above(0.63, 0, at(60, WALL_OUT + 0.63, 0))).toBeUndefined();
   });
   it('are not lanterns, or what stands right behind them', () => {
     const lamp = at(60, LANTERN.out, LANTERN.along);

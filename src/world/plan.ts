@@ -40,12 +40,15 @@ export function archTop(along: number, inset = 0): number {
 export const STAR = { y: 3.08, radius: 0.24 };
 /** Timber around the inside of each doorway. */
 export const CASING = { width: 0.13, top: 0.11, depth: 0.04, lap: 0.08 };
-/** Bands at the top of the outer walls, and round the edge of the ceiling inside. */
+/** Bands at the top of the outer walls, jade and then limestone, and round the edge of the ceiling inside. */
 export const CORNICE = 3.92;
+export const BANDS = { split: CORNICE + 0.1, jade: 0.045, limestone: 0.08 };
 export const CEILING_BEAM = { low: 3.94, depth: 0.14 };
 export const RAIL_HEIGHT = 1.15;
 export const COLUMN_RADIUS = 0.55;
 export const COLUMN_DISTANCE = WALL_OUT / Math.cos(Math.PI / 6);
+/** The drums a column is made of, as radius, bottom and top. Anything wider than 0.575 would come through the corner of the room inside. */
+export const COLUMN = [[0.57, 0, 0.14], [0.535, 0.14, 0.28], [0.47, 0.28, 3.16], [0.545, 3.16, 3.27], [0.52, 3.27, 3.39], [0.56, 3.39, 3.51], [0.47, 3.51, CEILING]] as const;
 export const DESK = { halfWidth: 0.8, halfDepth: 0.4, height: 0.75, top: 0.06, leg: 0.1, inset: 0.03 };
 
 /** Stairs hug the inside of a full wall, turn one corner and cross above a doorway. */
@@ -89,7 +92,19 @@ export const LANTERN = { out: WALL_OUT + 0.42, along: 1.86, low: 2.22, high: 2.7
 export const DRUMS = [[0.36, 2.2, 2.5], [0.6, 2.4, 2.78], [0.95, 2.7, 3.2], [0.72, 3.14, 3.44], [0.52, 3.4, 3.66], [0.33, 3.62, 3.84]] as const;
 export const CORE = { radius: 0.2, low: 2.24, high: 3.78 };
 /** Stacked timber under each balcony: how far along the wall they stand, and how low they reach. */
-export const BRACKETS = { along: [-LANTERN.along, 0, LANTERN.along], low: 3.54, reach: 0.95, half: 0.56 };
+export const BRACKETS = { along: [-LANTERN.along, 0, LANTERN.along], low: 3.54 };
+/** The beams of one bracket, each from one place (out, along) to another, with the height of its middle and its thickness. */
+export function bracketBeams(from: number, along: number) {
+  const beams: { a: Point; b: Point; y: number; size: number }[] = [];
+  for (let tier = 0; tier < 3; tier++) {
+    const y = BRACKETS.low + 0.06 + tier * 0.2;
+    const out = from + 0.2 + tier * 0.29;
+    const half = 0.26 + tier * 0.11;
+    beams.push({ a: [from, along], b: [out + 0.09, along], y, size: 0.11 }, { a: [out, along - half], b: [out, along + half], y: y + 0.06, size: 0.09 });
+    for (const side of [-1, 1]) beams.push({ a: [out - 0.065, along + side * (half - 0.05)], b: [out + 0.065, along + side * (half - 0.05)], y: y + 0.13, size: 0.09 });
+  }
+  return beams;
+}
 
 /** The computer stands in the middle of the desk, with its screen facing 90 degrees. */
 export const COMPUTER = { halfWidth: 0.22, halfDepth: 0.2, bottom: 0.75, top: 1.13 };

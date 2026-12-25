@@ -117,7 +117,11 @@ test('a line carries on round a corner, and is saved on both walls', async ({ pa
   await enter(page, `F${FLOORS[info.project.name]! + 60} R1,0`, 'yaw=1.05&pitch=0');
   await expect(page.getByTestId('readout')).toContainText('drawings: 0');
   await page.keyboard.down('w');
-  await page.waitForTimeout(700);
+  // Far enough for the corner to be in reach, however slowly the computer is drawing.
+  await expect.poll(async () => {
+    const [x, , z] = (await page.getByTestId('readout').textContent())!.split('\n')[3]!.split(', ').map(Number);
+    return Math.hypot(x!, z!);
+  }, { intervals: [50] }).toBeGreaterThan(2.1);
   await page.keyboard.up('w');
   await page.keyboard.press('e');
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
