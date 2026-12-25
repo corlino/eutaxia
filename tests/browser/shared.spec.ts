@@ -108,7 +108,7 @@ test('posts and codes reach other players, and the hide page removes a post', as
   await expect(admin!.getByTestId('item').filter({ hasText: engine }).getByRole('button', { name: 'Restore' })).toBeVisible();
   await openComputer(ben!, true);
   await openForum(ben!, 'Ben');
-  await expect(ben!.getByRole('status')).not.toHaveText('Loading…');
+  await expect(ben!.locator('section').getByRole('status')).not.toHaveText('Loading…');
   await expect(ben!.getByRole('listitem').filter({ hasText: engine })).toHaveCount(0);
 });
 

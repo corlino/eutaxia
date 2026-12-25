@@ -8,11 +8,12 @@ import {
 import { signOf, type Walker } from './walk.ts';
 
 /**
- * Where players can draw: walls, floors (with balconies and bridges), ceilings and desks. Outside,
+ * Where players can draw: walls, floors (with balconies and bridges), ceilings and desks, on top and round the sides. Outside,
  * only the bare stone counts, not the bookcases, the carved frames or the lanterns.
  * A place on a surface is two numbers in metres, `u` and `v`:
  *   walls    along the wall, height
  *   bridges  distance from the centre of the "+" room that owns it, sideways
+ *   the sides of a desk   x or z, height
  *   others   x, z
  */
 type Vec = { x: number; y: number; z: number };
@@ -33,6 +34,25 @@ const DRAWING_REACH = 5;
 /** How far marks float above a surface, so the two never flicker together. */
 const LIFT = 0.004;
 
+const UNDER = DESK.height - DESK.top;
+/** Upright wood on a desk: the edge of the top, and the panel at each end, which has an inner face too. */
+const side = (plane: 0 | 2, at: number, out: 1 | -1, holds: (across: number, y: number) => boolean) => ({ plane, across: plane === 0 ? 2 : 0, at, out, holds }) as const;
+const onEnd = (z: number, y: number) => y > 0 && y < DESK.height && Math.abs(z) < (y < UNDER ? DESK.halfDepth - DESK.inset : DESK.halfDepth);
+const onEdge = (x: number, y: number) => y > UNDER && y < DESK.height && Math.abs(x) < DESK.halfWidth;
+const onLeg = (x: number, y: number) => y > 0 && y < UNDER && Math.abs(x) < DESK.halfWidth && Math.abs(x) > DESK.halfWidth - DESK.leg;
+const onInner = (z: number, y: number) => y > 0 && y < UNDER && Math.abs(z) < DESK.halfDepth - DESK.inset;
+export const DESK_SIDES = {
+  'desk-right': side(0, DESK.halfWidth, 1, onEnd),
+  'desk-left': side(0, -DESK.halfWidth, -1, onEnd),
+  'desk-front': side(2, DESK.halfDepth, 1, onEdge),
+  'desk-back': side(2, -DESK.halfDepth, -1, onEdge),
+  'desk-leg-front': side(2, DESK.halfDepth - DESK.inset, 1, onLeg),
+  'desk-leg-back': side(2, -(DESK.halfDepth - DESK.inset), -1, onLeg),
+  'desk-inner-right': side(0, DESK.halfWidth - DESK.leg, -1, onInner),
+  'desk-inner-left': side(0, -(DESK.halfWidth - DESK.leg), 1, onInner),
+} as const satisfies Partial<Record<Surface, unknown>>;
+export const isDeskSide = (surface: Surface): surface is keyof typeof DESK_SIDES => surface in DESK_SIDES;
+
 /** Sandstone, inside or out. Everything else is grey stone or walnut. */
 export const isWall = (surface: Surface) => surface.startsWith('wall') || surface.startsWith('outer');
 
@@ -41,6 +61,11 @@ export function onSurface(surface: Surface, u: number, v: number): [x: number, y
   if (surface === 'floor') return [u, LIFT, v];
   if (surface === 'ceiling') return [u, CEILING - LIFT, v];
   if (surface === 'desk') return [u, DESK.height + LIFT, v];
+  if (isDeskSide(surface)) {
+    const { plane, at: middle, out } = DESK_SIDES[surface];
+    const lifted = middle + out * LIFT;
+    return plane === 0 ? [lifted, v, u] : [u, v, lifted];
+  }
   const index = Number(surface.slice(-1));
   if (surface.startsWith('bridge')) {
     const [x, z] = at(DOOR_ANGLES[index]!, u, v);
@@ -52,6 +77,10 @@ export function onSurface(surface: Surface, u: number, v: number): [x: number, y
 
 export function normalOf(surface: Surface): [x: number, y: number, z: number] {
   if (surface === 'ceiling') return [0, -1, 0];
+  if (isDeskSide(surface)) {
+    const { plane, out } = DESK_SIDES[surface];
+    return plane === 0 ? [out, 0, 0] : [0, 0, out];
+  }
   if (!isWall(surface)) return [0, 1, 0];
   const [x, z] = at(ANGLES[Number(surface.slice(-1))]!, surface.startsWith('outer') ? 1 : -1, 0);
   return [x, 0, z];
@@ -123,8 +152,9 @@ function solidAt(x: number, y: number, z: number, isolated: boolean): boolean {
     }
   }
   if (!isolated) return false;
-  const inDesk = Math.abs(x) < DESK.halfWidth && Math.abs(z) < DESK.halfDepth && y < DESK.height;
-  if (inDesk && (y > DESK.height - DESK.top || Math.abs(x) > DESK.halfWidth - DESK.leg)) return true;
+  if (Math.abs(x) < DESK.halfWidth && y < DESK.height) {
+    if (y > UNDER ? Math.abs(z) < DESK.halfDepth : Math.abs(x) > DESK.halfWidth - DESK.leg && Math.abs(z) < DESK.halfDepth - DESK.inset) return true;
+  }
   return Math.abs(x) < COMPUTER.halfWidth && Math.abs(z) < COMPUTER.halfDepth && y > COMPUTER.bottom && y < COMPUTER.top;
 }
 
@@ -184,6 +214,18 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
     if (Math.abs(p.x) < DESK.halfWidth && Math.abs(p.z) < DESK.halfDepth) {
       const keyboard = Math.abs(p.x) < KEYS.halfWidth && p.z > KEYS.from && p.z < KEYS.to;
       offer(t, keyboard ? null : { surface: 'desk', room: here, u: p.x, v: p.z });
+    }
+  }
+
+  if (isolated) {
+    for (const surface of Object.keys(DESK_SIDES) as (keyof typeof DESK_SIDES)[]) {
+      const { plane, at: middle, out, holds } = DESK_SIDES[surface];
+      const [from, toward] = plane === 0 ? [e.x, d.x] : [e.z, d.z];
+      if (toward * out > -1e-9) continue; // seen from behind
+      const t = (middle - from) / toward;
+      const p = point(t);
+      const u = plane === 0 ? p.z : p.x;
+      if (holds(u, p.y)) offer(t, { surface, room: here, u, v: p.y });
     }
   }
 

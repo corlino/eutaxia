@@ -4,7 +4,8 @@ import { BufferAttribute, BufferGeometry, Group, Mesh } from 'three';
 import { neighbourhood } from '../world/neighbourhood.ts';
 import { addInk, noInk, type Ink } from '../world/strokes.ts';
 import { countMarks, marksIn, refresh, REFRESH_SECONDS, roomNames } from './marks.ts';
-import { inkMaterial, setLights } from './paint.ts';
+import { deskLight } from './deskLight.ts';
+import { inkMaterial, isLit, setLights } from './paint.ts';
 import { currentRoom, world } from './state.ts';
 
 /** This room, the ones across its bridges, and the ones directly above and below. */
@@ -14,6 +15,7 @@ export function fillInk(geometry: BufferGeometry, ink: Ink) {
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(ink.positions), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(ink.normals), 3));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(ink.colors), 3));
+  geometry.setAttribute('baked', new BufferAttribute(new Float32Array(ink.baked), 3));
   setLights(geometry, ink.lights);
   geometry.computeBoundingSphere();
 }
@@ -94,6 +96,7 @@ export function Drawings() {
       void settle().catch(console.error);
       return;
     }
+    if (!isLit()) return;
     inView.clear();
     for (const shown of s.shown.values()) {
       const marks = marksIn(shown.room);
@@ -102,7 +105,7 @@ export function Drawings() {
         const ink = noInk();
         // Oldest first, so later marks lie on top. Marks not saved yet have negative numbers and come last.
         const order = [...marks.drawings.values()].sort((a, b) => (a.id > 0 ? a.id : 1e15 - a.id) - (b.id > 0 ? b.id : 1e15 - b.id));
-        for (const { surface, strokes } of order) addInk(ink, surface, strokes, shown.isolated);
+        for (const { surface, strokes } of order) addInk(ink, surface, strokes, shown.isolated, deskLight);
         shown.mesh.geometry.dispose();
         shown.mesh.geometry = new BufferGeometry();
         fillInk(shown.mesh.geometry, ink);

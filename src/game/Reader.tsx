@@ -7,6 +7,7 @@ import type { Location } from '../engine/location.ts';
 import { library } from '../worker/library.ts';
 import { Copy } from './Copy.tsx';
 import { PageView, type Mark } from './PageView.tsx';
+import { useInterface } from './state.ts';
 import { closeBook, openBook, turnPage } from './sound.ts';
 
 type Cover = Awaited<ReturnType<typeof library.cover>>;
@@ -17,6 +18,8 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
   const [text, setText] = useState<BookText>();
   const [mark, setMark] = useState<Mark | null>(null);
   const [page, setPage] = useState(0);
+  const [big, setBig] = useState(false);
+  const touch = useInterface((state) => state.touch);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
   }, []);
 
   return (
-    <div className="over reader" role="dialog" aria-label="Book">
+    <div className={big && page > 0 ? 'over reader big' : 'over reader'} role="dialog" aria-label="Book">
       {failed ? (
         <p>This book would not open. Close it and try again.</p>
       ) : page === 0 ? (
@@ -76,6 +79,7 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
           Page <input type="number" min={1} max={PAGES} value={page || ''} onChange={(event) => go(Number(event.target.value))} /> of {PAGES}
         </label>
         {mark && mark.page !== page && <button type="button" onClick={() => go(mark.page)}>Go to page {mark.page}</button>}
+        {touch && page > 0 && <button type="button" aria-pressed={big} onClick={() => setBig(!big)}>{big ? 'Whole page' : 'Zoom in'}</button>}
         <Copy location={book} />
         <button type="button" autoFocus onClick={close}>Put back</button>
       </div>

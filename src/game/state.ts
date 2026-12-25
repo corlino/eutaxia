@@ -1,3 +1,4 @@
+import type { Camera } from 'three';
 import { create } from 'zustand';
 import { parseAddress, place, type Location } from '../engine/location.ts';
 import { kindOf, randomStart, type RoomKind } from '../engine/rooms.ts';
@@ -28,6 +29,9 @@ export const world: {
   eye: number | null;
   aim: Aim;
   trip: Trip | null;
+  /** How far the on-screen joystick is pushed, from -1 to 1. */
+  stick: { forward: number; right: number };
+  camera: Camera | null;
 } = begin();
 
 function begin() {
@@ -41,6 +45,8 @@ function begin() {
     eye: null,
     aim: null,
     trip: null,
+    stick: { forward: 0, right: 0 },
+    camera: null,
   };
 }
 
@@ -70,6 +76,9 @@ interface Interface {
   setCalm: (calm: boolean) => void;
   sound: boolean;
   setSound: (sound: boolean) => void;
+  /** Playing with a finger rather than a mouse. */
+  touch: boolean;
+  setTouch: (touch: boolean) => void;
   /** Why recent drawings are not saved yet, or empty. */
   problem: string;
   setProblem: (problem: string) => void;
@@ -94,6 +103,8 @@ const save = (name: string, value: boolean) => {
 setSound(saved(SOUND) !== 'false');
 
 export const useInterface = create<Interface>((set) => ({
+  touch: matchMedia('(hover: none) and (pointer: coarse)').matches,
+  setTouch: (touch) => set({ touch }),
   problem: '',
   setProblem: (problem) => set({ problem }),
   screen: { at: 'door' },

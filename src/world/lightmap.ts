@@ -80,11 +80,12 @@ export function tileFor(normal: Vec, corners: readonly Vec[], isolated: boolean)
   return null;
 }
 
-/** The light on a drawing, by the names drawings are saved under. */
+/** The light on a drawing, by the names drawings are saved under. The sides of a desk are not in the picture. */
 export function lightOn(surface: Surface, u: number, v: number, isolated: boolean): [number, number] {
   if (surface === 'floor') return inAtlas(isolated ? 'isolated' : 'bridged', u, v);
   if (surface === 'ceiling') return inAtlas('ceiling', u, v);
   if (surface === 'desk') return inAtlas('desk', u, v);
+  if (surface.startsWith('desk')) return [-1, -1];
   if (surface.startsWith('bridge')) return inAtlas('bridge', u, v);
   const full = Number(surface.slice(-1)) % 2 === 1;
   return surface.startsWith('wall') ? inAtlas(full ? 'innerFull' : 'innerDoor', u, v) : inAtlas(full ? 'outerFull' : 'outerDoor', u, v);

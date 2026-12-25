@@ -32,6 +32,8 @@ export const LIMITS = {
 export const SURFACES = [
   'floor', 'ceiling', 'desk', 'wall-0', 'wall-1', 'wall-2', 'wall-3', 'wall-4', 'wall-5', 'bridge-0', 'bridge-1', 'bridge-2',
   'outer-0', 'outer-1', 'outer-2', 'outer-3', 'outer-4', 'outer-5',
+  // Added after the first drawings were saved. Add more at the end, and never rename or remove one.
+  'desk-right', 'desk-left', 'desk-front', 'desk-back', 'desk-leg-front', 'desk-leg-back', 'desk-inner-right', 'desk-inner-left',
 ] as const;
 export type Surface = (typeof SURFACES)[number];
 

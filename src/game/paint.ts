@@ -2,6 +2,7 @@ import {
   BufferAttribute, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, ShaderMaterial, TextureLoader, UnsignedByteType, Vector3,
   type BufferGeometry, type ShaderMaterialParameters, type Texture,
 } from 'three';
+import { readDeskLight } from './deskLight.ts';
 import cornersUrl from '../light/corners.bin?url';
 import pictureUrl from '../light/light.png?url';
 import { BRIGHTEST } from '../world/lightmap.ts';
@@ -51,6 +52,9 @@ function clouds(): Texture {
 }
 
 /** The light of one room, worked out ahead of time by src/light/bake.ts. */
+let lit = false;
+/** Whether the saved light is here yet. Drawings need it. */
+export const isLit = () => lit;
 let light: Promise<{ picture: Texture; corners: Uint8Array }> | undefined;
 export const loadLight = () => (light ??= Promise.all([
   new TextureLoader().loadAsync(pictureUrl),
@@ -65,7 +69,10 @@ export const loadLight = () => (light ??= Promise.all([
   picture.minFilter = picture.magFilter = LinearFilter;
   picture.needsUpdate = true;
   shared.picture.value = picture;
-  return { picture, corners: new Uint8Array(corners, 4) };
+  const kept = new Uint8Array(corners, 4);
+  readDeskLight(kept);
+  lit = true;
+  return { picture, corners: kept };
 }));
 
 /** Shared by every material, so a change shows everywhere at once. */
@@ -106,6 +113,8 @@ varying float vTurn;
   varying vec3 vColour;
 #endif
 #ifdef INK
+  attribute vec3 baked;
+  varying vec3 vBaked;
   attribute vec3 color;
   varying vec3 vColour;
 #endif
@@ -120,6 +129,9 @@ void main() {
   vWorld = world.xyz;
   vTurn = place[0][0];
   vLightAt = lightAt;
+  #ifdef INK
+    vBaked = baked;
+  #endif
   #ifdef SCENERY
     vBaked = baked;
     vMaterial = material;
@@ -220,6 +232,9 @@ vec3 sheen(float gloss, vec3 light) {
 #if defined(BOOKS) || defined(INK)
   varying vec3 vColour;
 #endif
+#ifdef INK
+  varying vec3 vBaked;
+#endif
 #ifdef ONE_BOOK
   uniform vec3 one;
   uniform vec2 oneLight;
@@ -230,7 +245,7 @@ void main() {
   // Far rooms sink into the black, with no mist in between.
   float seen = pow(clamp(1.0 - distance / FAR, 0.0, 1.0), 1.35);
   vec3 saved;
-  #ifdef SCENERY
+  #if defined(SCENERY) || defined(INK)
     saved = vLightAt.x < 0.0 ? vBaked : texture2D(picture, vLightAt).rgb;
   #elif defined(ONE_BOOK)
     saved = texture2D(picture, oneLight).rgb;

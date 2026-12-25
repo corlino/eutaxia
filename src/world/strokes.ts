@@ -1,6 +1,6 @@
 import { LIMITS, type Surface } from '../../server/shared.ts';
 import { lightOn } from './lightmap.ts';
-import { isUpright, isWall, normalOf, onSurface } from './surfaces.ts';
+import { isDeskSide, isUpright, isWall, normalOf, onSurface } from './surfaces.ts';
 
 /** Strokes are saved in whole steps of 2 mm. */
 const UNIT = 0.002;
@@ -65,9 +65,17 @@ export function inParts(strokes: number[][]): number[][][] {
   return parts;
 }
 
-/** Soot on sandstone, chalk on grey stone and walnut, as in the art direction. In linear light. */
-const SOOT = [0.011, 0.007, 0.006] as const;
-const CHALK = [0.807, 0.753, 0.645] as const;
+/** Each surface is marked in its own colour, much darker or lighter: as if scratched into it. */
+const linear = (hex: string) => [1, 3, 5].map((i) => {
+  const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}) as [number, number, number];
+const PENS = {
+  sandstone: linear('#4A2E17'),
+  stone: linear('#CFC3AE'),
+  walnut: linear('#C2925F'),
+};
+export const penFor = (surface: Surface) => (isWall(surface) ? PENS.sandstone : surface.startsWith('desk') ? PENS.walnut : PENS.stone);
 
 export interface Ink {
   positions: number[];
@@ -75,21 +83,24 @@ export interface Ink {
   colors: number[];
   /** Where each corner finds its light. */
   lights: number[];
+  /** Light kept here instead, where `lights` is -1. */
+  baked: number[];
 }
-export const noInk = (): Ink => ({ positions: [], normals: [], colors: [], lights: [] });
+export const noInk = (): Ink => ({ positions: [], normals: [], colors: [], lights: [], baked: [] });
 
 const CORNERS = Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3) * HALF_WIDTH, Math.sin((i * Math.PI) / 3) * HALF_WIDTH] as const);
 
 /** Adds strokes as flat ribbons with rounded joins, lying on their surface. */
-export function addInk(ink: Ink, surface: Surface, strokes: number[][], isolated = false) {
+export function addInk(ink: Ink, surface: Surface, strokes: number[][], isolated = false, sideLight?: (surface: Surface, u: number, v: number) => readonly [number, number, number]) {
   const normal = normalOf(surface);
-  const color = isWall(surface) ? SOOT : CHALK;
+  const color = penFor(surface);
   const upright = isUpright(surface);
   const corner = (u: number, v: number) => {
     ink.positions.push(...onSurface(surface, u, v));
     ink.normals.push(...normal);
     ink.colors.push(...color);
     ink.lights.push(...lightOn(surface, u, v, isolated));
+    ink.baked.push(...((isDeskSide(surface) && sideLight?.(surface, u, v)) || [0, 0, 0]));
   };
   for (const stroke of strokes) {
     for (let i = 0; i < stroke.length; i += 2) {

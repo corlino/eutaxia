@@ -9,8 +9,9 @@ import { isWall, spotAt, type Spot } from '../world/surfaces.ts';
 import { trace, type Touch } from '../world/trace.ts';
 import { fillInk } from './Drawings.tsx';
 import { addMine, roomNames } from './marks.ts';
-import { captureMouse } from './mouse.ts';
+import { captureMouse, releaseMouse } from './mouse.ts';
 import { inkMaterial } from './paint.ts';
+import { rayAt } from './ray.ts';
 import { scratch } from './sound.ts';
 import { currentRoom, useInterface, world } from './state.ts';
 
@@ -49,7 +50,7 @@ export function Scribe() {
       if (screen.at !== 'library') return;
       if (!spotAt(world.walker, camera.position, camera.getWorldDirection(new Vector3()))) return;
       show({ at: 'scribe' });
-      document.exitPointerLock();
+      releaseMouse();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -62,6 +63,8 @@ export function Scribe() {
     const pieces = new Map<string, Piece>();
     let current: { stroke: number[]; last: [number, number] } | null = null;
     let before: Touch | null = null;
+    /** The finger or mouse that is drawing. Any others are ignored. */
+    let pen: number | null = null;
 
     const nameOf = ({ floor, q, r }: Spot['room']) => roomNames(origin, [{ floor: steps.floor + floor, q: steps.q + q, r: steps.r + r }]).then(([name]) => name!);
     const pieceFor = ({ room }: Spot): Piece => {
@@ -83,9 +86,7 @@ export function Scribe() {
     };
 
     const pick = (x: number, y: number) => {
-      const box = canvas.getBoundingClientRect();
-      const ray = new Vector3(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
-      return spotAt(world.walker, camera.position, ray, true);
+      return spotAt(world.walker, camera.position, rayAt(camera, canvas, x, y), true);
     };
     const lift = () => {
       // Lines end exactly where the mouse left the surface.
@@ -124,7 +125,8 @@ export function Scribe() {
     };
 
     const down = (event: PointerEvent) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || pen !== null) return;
+      pen = event.pointerId;
       canvas.setPointerCapture(event.pointerId);
       const { clientX: x, clientY: y } = event;
       before = { x, y, spot: pick(x, y) };
@@ -132,7 +134,7 @@ export function Scribe() {
       redraw();
     };
     const move = (event: PointerEvent) => {
-      if (!before || !(event.buttons & 1)) return;
+      if (!before || event.pointerId !== pen || !(event.buttons & 1)) return;
       const between = event.getCoalescedEvents?.() ?? [];
       for (const { clientX: x, clientY: y } of between.length ? between : [event]) {
         const next: Touch = { x, y, spot: pick(x, y) };
@@ -142,9 +144,11 @@ export function Scribe() {
       }
       redraw();
     };
-    const up = () => {
+    const up = (event?: PointerEvent) => {
+      if (event && event.pointerId !== pen) return;
       lift();
       before = null;
+      pen = null;
     };
 
     let saved = false;

@@ -1,13 +1,22 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { locationSchema } from '../../server/shared.ts';
+import { locationSchema, SURFACES } from '../../server/shared.ts';
 import { SAVED, worldShape } from './freeze.ts';
+import { isDeskSide, onSurface } from './surfaces.ts';
 import frozen from './frozen.json' with { type: 'json' };
 
 /** World freeze. If one of these fails, undo the change that caused it, never the known answers. */
 it('saved drawings, shelves, rooms and codes stay where they are', async () => {
   expect(JSON.parse(JSON.stringify(await worldShape()))).toEqual(frozen);
+});
+
+it('drawings on the sides of desks, which came later, stay where they are', () => {
+  const places = SURFACES.filter(isDeskSide).map((name) => [name, onSurface(name, 0.25, 0.5).map((n) => Math.round(n * 1000))]);
+  expect(Object.fromEntries(places)).toEqual({
+    'desk-right': [804, 500, 250], 'desk-left': [-804, 500, 250], 'desk-front': [250, 500, 404], 'desk-back': [250, 500, -404],
+    'desk-leg-front': [250, 500, 374], 'desk-leg-back': [250, 500, -374], 'desk-inner-right': [696, 500, 250], 'desk-inner-left': [-696, 500, 250],
+  });
 });
 
 it('codes already saved are still accepted', () => {

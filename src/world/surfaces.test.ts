@@ -31,6 +31,22 @@ describe('surfaces for drawing', () => {
     expect(see(PLUS, at(60, 5.8, 0), flat(at(60, 5.9, 1), 4.2))?.surface).toBe('ceiling');
     expect(see(ISOLATED, [0, 1], [0.6, 0.75, 0.2])?.surface).toBe('desk');
   });
+  it('include every side of a desk, seen from the right side only', () => {
+    const looks: [string, [number, number], [number, number, number]][] = [
+      ['desk-leg-front', [0.75, 1.4], [0.75, 0.3, 0.37]], ['desk-front', [0.4, 1.4], [0.4, 0.72, 0.4]],
+      ['desk-leg-back', [0.75, -1.4], [0.75, 0.3, -0.37]], ['desk-back', [0.4, -1.4], [0.4, 0.72, -0.4]],
+      ['desk-right', [1.7, 0.2], [0.8, 0.4, 0.1]], ['desk-left', [-1.7, 0.2], [-0.8, 0.4, 0.1]],
+      ['desk-inner-right', [-0.6, 1.4], [0.7, 0.2, 0.1]], ['desk-inner-left', [0.6, 1.4], [-0.7, 0.2, 0.1]],
+    ];
+    for (const [surface, from, to] of looks) {
+      const spot = see(ISOLATED, from, to);
+      expect(spot?.surface).toBe(surface);
+      onSurface(spot!.surface, spot!.u, spot!.v).forEach((n, k) => expect(Math.abs(n - to[k]!)).toBeLessThan(0.006));
+    }
+    // From up close, the top of the desk is in the way of the panels under it.
+    expect(see(ISOLATED, [0, 0.7], [0.7, 0.6, -0.2])?.surface).toBe('desk');
+    expect(see(PLUS, [0.75, 1.4], [0.75, 0.3, 0.37])?.surface).toBe('floor');
+  });
   it('include the bare stone outside, but not bookcases, frames or columns', () => {
     const outside = (angle: number, along: number, y: number) => see(PLUS, at(angle, 6, along), flat(at(angle, WALL_OUT, along), y))?.surface;
     expect(outside(0, 1.8, 1.5)).toBe('outer-0');
@@ -79,9 +95,6 @@ describe('surfaces for drawing', () => {
     expect(see(PLUS, at(60, 5.6, 0), flat(at(60, WALL_OUT, 0), 1.5))).toBeNull();
     expect(see(PLUS, at(60, 2.7, 0), flat(at(60, (STAIR_IN + WALL_IN) / 2, 1), 0))).toBeNull();
     expect(see(ISOLATED, [0, 1], [0, 0.9, 0])).toBeNull();
-    // A desk leg, and the front edge of the desk.
-    expect(see(ISOLATED, [0.75, 1.4], [0.75, 0.3, 0.4])).toBeNull();
-    expect(see(ISOLATED, [0.4, 1.4], [0.4, 0.72, 0.4])).toBeNull();
     expect(see(PLUS, at(60, 2.7, 0), flat(at(60, 5.2, 0), 0))).toBeNull();
     expect(see(PLUS, [0, 0], flat(at(0, WALL_IN, 1.8), 1.5))).toBeNull();
   });
@@ -127,7 +140,8 @@ describe('surfaces for drawing', () => {
         expect(n[0] * s * look.x + n[1] * look.y + n[2] * s * look.z).toBeLessThan(0);
       }
     }
-    expect([...seen].sort()).toEqual(['bridge-0', 'bridge-1', 'bridge-2', 'ceiling', 'desk', 'floor', 'outer-0', 'outer-1', 'outer-2', 'outer-3', 'outer-4', 'outer-5', 'wall-0', 'wall-1', 'wall-2', 'wall-3', 'wall-4', 'wall-5']);
+    // The sides of a desk are small enough to be missed by chance, and are checked above.
+    expect([...seen].filter((name) => !name.startsWith('desk-')).sort()).toEqual(['bridge-0', 'bridge-1', 'bridge-2', 'ceiling', 'desk', 'floor', 'outer-0', 'outer-1', 'outer-2', 'outer-3', 'outer-4', 'outer-5', 'wall-0', 'wall-1', 'wall-2', 'wall-3', 'wall-4', 'wall-5']);
     // The far end of a bridge is the furthest place anyone can draw.
     expect(toUnits(SPACING - BALCONY)).toBeLessThan(LIMITS.furthest);
   });

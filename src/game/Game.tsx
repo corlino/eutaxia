@@ -3,16 +3,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgXToneMapping } from 'three';
 import { applySteps, originRoom, plainAddress } from '../engine/location.ts';
 import { typeOf } from '../engine/rooms.ts';
-import { VIEW } from '../world/neighbourhood.ts';
+import { reach, VIEW } from '../world/neighbourhood.ts';
 import { Books } from './Books.tsx';
 import { Computer } from './Computer.tsx';
 import { Drawings, marksInView } from './Drawings.tsx';
 import { Library } from './Library.tsx';
 import { Notice } from './Notice.tsx';
-import { captureMouse, lockRefused } from './mouse.ts';
+import { aimAt } from '../world/aim.ts';
+import { captureMouse, lockRefused, releaseMouse } from './mouse.ts';
 import { Player } from './Player.tsx';
+import { rayAt } from './ray.ts';
 import { Reader } from './Reader.tsx';
 import { Scribe } from './Scribe.tsx';
+import { Touch } from './Touch.tsx';
 import { Footsteps } from './Footsteps.tsx';
 import { Pace } from './Pace.tsx';
 import { soundState, wake } from './sound.ts';
@@ -21,8 +24,12 @@ import './fonts/fonts.css';
 import './game.css';
 
 export function Game() {
-  const { screen, show, dark, calm, setCalm, sound, setSound } = useInterface();
+  const { screen, show, dark, calm, setCalm, sound, setSound, touch, setTouch } = useInterface();
   const [sharpness, setSharpness] = useState(1.5);
+  useEffect(() => {
+    // Phones start with less distant detail, which hardly shows on a small screen.
+    if (useInterface.getState().touch) reach.detail = Math.min(reach.detail, 0.7);
+  }, []);
   const [notice, setNotice] = useState(false);
   const readout = useRef<HTMLPreElement>(null);
 
@@ -56,23 +63,27 @@ export function Game() {
     };
   }, [show]);
 
-  const pressed = useRef({ x: 0, y: 0 });
+  const pressed = useRef({ x: 0, y: 0, touch: false });
   const use = (event: React.MouseEvent) => {
     if (screen.at !== 'library') return;
-    if (!document.pointerLockElement) {
+    let { aim } = world;
+    if (pressed.current.touch) {
+      // Taps the thing itself, wherever it is on the screen.
+      if (world.trip || !world.camera || Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) > 12) return;
+      aim = aimAt(world.walker, world.camera.position, rayAt(world.camera, event.currentTarget, event.clientX, event.clientY));
+    } else if (!document.pointerLockElement) {
       // The first click takes the mouse back. After a drag, it was only looking around.
       if (Math.hypot(event.clientX - pressed.current.x, event.clientY - pressed.current.y) > 4) return;
       if (!lockRefused()) return void captureMouse();
     }
-    const { aim } = world;
     if (!aim) return;
     show(aim.kind === 'book' ? { at: 'book', book: { ...currentRoom(), slot: aim.slot } } : { at: 'computer', room: currentRoom() });
-    document.exitPointerLock();
+    releaseMouse();
   };
 
   return (
-    <div className="game">
-      <div className={screen.at === 'scribe' ? 'view drawing' : 'view'} onPointerDown={(event) => (pressed.current = { x: event.clientX, y: event.clientY })} onClick={use}>
+    <div className={touch ? 'game touch' : 'game'} onPointerUpCapture={(event) => setTouch(event.pointerType === 'touch')}>
+      <div className={screen.at === 'scribe' ? 'view drawing' : 'view'} onPointerDown={(event) => (pressed.current = { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' })} onClick={use}>
         <Canvas camera={{ fov: 70, near: 0.05, far: VIEW + 20 }} dpr={Math.min(sharpness, window.devicePixelRatio)} gl={{ powerPreference: 'high-performance', toneMapping: AgXToneMapping }}>
           <color attach="background" args={['#000000']} />
           <Player />
@@ -85,7 +96,7 @@ export function Game() {
           {debug && <Measure readout={readout} />}
         </Canvas>
       </div>
-      {screen.at === 'library' && <div className="dot" />}
+      {screen.at === 'library' && (touch ? <Touch /> : <div className="dot" />)}
       {debug && <pre ref={readout} className="readout" data-testid="readout" />}
       <div className="dark" style={{ opacity: dark ? 1 : 0 }} />
       {screen.at === 'book' && <Reader key={JSON.stringify(screen.book)} book={screen.book} close={enter} />}
@@ -100,7 +111,14 @@ export function Game() {
       {screen.at === 'door' && !notice && (
         <div className="over door">
           <button type="button" autoFocus onClick={enter}>Enter</button>
-          <p>WASD or arrow keys to walk. Mouse to look. Click to use. E to draw. Space to jump. Esc to stop.</p>
+          {touch ? (
+            <>
+              <p>Drag the circle to walk. Drag anywhere else to look. Tap a book or computer to use it.</p>
+              {!matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches && <p className="tip">To fill the screen, open your browser’s share or menu button and choose Add to Home Screen.</p>}
+            </>
+          ) : (
+            <p>WASD or arrow keys to walk. Mouse to look. Click to use. E to draw. Space to jump. Esc to stop.</p>
+          )}
           <label>
             <input type="checkbox" checked={calm} onChange={(event) => setCalm(event.target.checked)} /> Reduce motion
           </label>

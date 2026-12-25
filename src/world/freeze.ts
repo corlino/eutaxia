@@ -5,7 +5,7 @@ import { applySteps, displayAddress, originRoom, place, type Location } from '..
 import { classify, DOORWAYS } from '../engine/rooms.ts';
 import { bookPlace, SPACING, STOREY } from './plan.ts';
 import { toUnits } from './strokes.ts';
-import { onSurface } from './surfaces.ts';
+import { isDeskSide, onSurface } from './surfaces.ts';
 
 /**
  * Everything saved marks and codes rely on besides the book formula: where a saved drawing appears,
@@ -38,8 +38,8 @@ export async function worldShape() {
     doorways: DOORWAYS,
     /** Saved numbers in one metre. */
     unitsPerMetre: toUnits(1),
-    /** Middle and one corner of each surface, in millimetres, for the surfaces drawings are saved under. */
-    surfaces: Object.fromEntries(SURFACES.map((name) => [name, [mm(onSurface(name, 0, 0)), mm(onSurface(name, 0.5, 1.5))]])),
+    /** Middle and one corner of each surface, in millimetres, for the first surfaces. Later ones are checked in freeze.test.ts. */
+    surfaces: Object.fromEntries(SURFACES.filter((name) => !isDeskSide(name)).map((name) => [name, [mm(onSurface(name, 0, 0)), mm(onSurface(name, 0.5, 1.5))]])),
     /** The first and last books, then all of them. */
     books: { first: shelves[0], endOfShelf: shelves[VOLUMES - 1], bottomLeft: shelves[(SHELVES - 1) * VOLUMES], last: shelves.at(-1), all: await fingerprint(shelves) },
     rooms: await fingerprint(kinds),

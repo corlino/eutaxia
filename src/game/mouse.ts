@@ -1,3 +1,5 @@
+import { useInterface } from './state.ts';
+
 /** Set when a browser will not capture the mouse. Dragging to look still works there. */
 let refused = false;
 export const lockRefused = () => refused;
@@ -7,7 +9,7 @@ document.addEventListener('pointerlockerror', () => (refused = true));
 /** Must be called from a click. */
 export async function captureMouse() {
   const canvas = document.querySelector('canvas');
-  if (!canvas || document.pointerLockElement) return;
+  if (!canvas || document.pointerLockElement || useInterface.getState().touch) return;
   try {
     await canvas.requestPointerLock();
     refused = false;
@@ -15,3 +17,6 @@ export async function captureMouse() {
     refused = true;
   }
 }
+
+/** Phones have no mouse to give back, and some leave this out entirely. */
+export const releaseMouse = () => document.exitPointerLock?.();

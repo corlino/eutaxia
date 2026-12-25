@@ -347,9 +347,9 @@ export function isolatedParts(level: Level): Solids {
   if (level > 0) return s;
   const box = (x: number, z: number, w: number, d: number, low: number, high: number, material: Material) =>
     s.prism([[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]], low, high, material);
-  const { halfWidth: w, halfDepth: d, height, top, leg } = DESK;
+  const { halfWidth: w, halfDepth: d, height, top, leg, inset } = DESK;
   box(0, 0, w, d, height - top, height, M.walnut);
-  for (const side of [-1, 1]) box(side * (w - leg / 2), 0, leg / 2, d - 0.03, 0, height - top, M.walnut);
+  for (const side of [-1, 1]) box(side * (w - leg / 2), 0, leg / 2, d - inset, 0, height - top, M.walnut);
   const { halfWidth: cw, halfDepth: cd, bottom, top: ct } = COMPUTER;
   box(0, 0, cw, cd, bottom, bottom + 0.035, M.casing);
   box(0, -0.02, cw - 0.025, cd - 0.035, bottom + 0.045, ct, M.casing);

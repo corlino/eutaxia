@@ -3,6 +3,7 @@ import { pageText, SearchError, type BookText } from '../engine/books.ts';
 import { COLUMNS, LINES } from '../engine/constants.ts';
 import { parseAddress, type Location } from '../engine/location.ts';
 import { library } from '../worker/library.ts';
+import { About } from './About.tsx';
 import { ApiError } from './api.ts';
 import { loadCode, readCode } from './codes.ts';
 import { Copy } from './Copy.tsx';
@@ -11,7 +12,8 @@ import { computerReady, pressKey, startComputer } from './sound.ts';
 import { travelTo } from './travel.ts';
 import { Forum, useForum } from './Forum.tsx';
 
-type App = 'search' | 'forum' | null;
+const APPS = { search: 'Search', forum: 'Forum', about: 'About the library' } as const;
+type App = keyof typeof APPS | null;
 
 const START_SECONDS = 2;
 
@@ -47,7 +49,10 @@ export function Computer({ room, close }: { room: Location; close: () => void })
       <div className="computer">
         {ready && (
           <header>
-            <span data-testid="here">You are here: {here}</span>
+            <span className="where">
+              <span data-testid="here">You are here: {here}</span>
+              <Copy location={room} />
+            </span>
             <button type="button" onClick={close}>Leave</button>
           </header>
         )}
@@ -59,11 +64,12 @@ export function Computer({ room, close }: { room: Location; close: () => void })
           <nav className="desktop">
             <Icon label="Search" open={() => setApp('search')}><circle cx="20" cy="20" r="11" /><path d="M28 28l11 11" /></Icon>
             <Icon label="Forum" open={() => setApp('forum')}><path d="M6 9h36v23H22l-9 8v-8H6z" /></Icon>
+            <Icon label="About" open={() => setApp('about')}><circle cx="24" cy="24" r="18" /><path d="M24 22v12M24 14v3" /></Icon>
           </nav>
         ) : (
           <section>
             <div className="heading">
-              <h2>{app === 'search' ? 'Search' : 'Forum'}</h2>
+              <h2>{APPS[app]}</h2>
               {app === 'forum' && name && (
                 <span className="who">
                   {name} <button type="button" onClick={() => setName('')}>Log out</button>
@@ -71,7 +77,7 @@ export function Computer({ room, close }: { room: Location; close: () => void })
               )}
               <button type="button" onClick={() => setApp(null)}>Close</button>
             </div>
-            {app === 'search' ? <Search /> : name ? <Forum name={name} forum={forum} /> : (
+            {app === 'about' ? <About /> : app === 'search' ? <Search /> : name ? <Forum name={name} forum={forum} /> : (
               <form className="login" onSubmit={login}>
                 <label>
                   Name
@@ -119,6 +125,7 @@ async function find(kind: Kind, value: string): Promise<Result> {
   else {
     const code = readCode(value);
     const found = parseAddress(value) ?? (code && (await loadCode(code)));
+    if (!found && /…|\.\.\./.test(value)) throw new SearchError('That address is shortened, so it cannot be found. Ask for one made with the copy button.');
     if (!found) throw new SearchError(code ? 'No location has that code.' : 'That is not an address or a code.');
     location = found;
   }

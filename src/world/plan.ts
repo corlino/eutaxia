@@ -46,7 +46,7 @@ export const CEILING_BEAM = { low: 3.94, depth: 0.14 };
 export const RAIL_HEIGHT = 1.15;
 export const COLUMN_RADIUS = 0.55;
 export const COLUMN_DISTANCE = WALL_OUT / Math.cos(Math.PI / 6);
-export const DESK = { halfWidth: 0.8, halfDepth: 0.4, height: 0.75, top: 0.06, leg: 0.1 };
+export const DESK = { halfWidth: 0.8, halfDepth: 0.4, height: 0.75, top: 0.06, leg: 0.1, inset: 0.03 };
 
 /** Stairs hug the inside of a full wall, turn one corner and cross above a doorway. */
 export const STAIR_WIDTH = 1.1;

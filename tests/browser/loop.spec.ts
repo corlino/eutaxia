@@ -46,11 +46,11 @@ test('go to a typed address with reduced motion, and search rejects what books c
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('textbox').fill('room 12');
   await page.getByRole('button', { name: 'Search' }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Books contain only A to Z, space, period and comma.');
+  await expect(page.locator('section').getByRole('status').first()).toHaveText('Books contain only A to Z, space, period and comma.');
   await page.getByLabel('Address or code').check();
   await page.getByRole('textbox').fill('AAAA-0000');
   await page.getByRole('button', { name: 'Find' }).click();
-  await expect(page.getByRole('status').first()).toHaveText('No location has that code.');
+  await expect(page.locator('section').getByRole('status').first()).toHaveText('No location has that code.');
   // Browsers log every missing address themselves. This one is expected.
   expect(errors.splice(0).filter((error) => !error.includes('404'))).toEqual([]);
   await page.getByRole('textbox').fill('F12 R408,-93 W2 S5 V17');
@@ -122,4 +122,37 @@ test('the computer takes about two seconds to start, and only the forum needs a 
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByLabel('Message')).toHaveCount(0);
   await expect(page.getByLabel('Name')).toBeVisible();
+});
+
+test('your location can be copied from the top of the computer, however long it is', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await openComputer(page, true);
+  const top = page.locator('header');
+  // The note shows what was copied, or what to copy where the browser blocks the clipboard.
+  await top.getByRole('button', { name: 'Copy location' }).click();
+  await expect(top.getByRole('status')).toContainText('F0 · R0,0');
+
+  // A room reached from a search has an address too long to show, so it is copied as a code.
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('textbox').fill('a far away place');
+  await page.getByRole('button', { name: 'Search' }).click();
+  const heading = page.getByTestId('result').getByRole('heading');
+  const shown = (await heading.textContent())!;
+  expect(shown).toContain('…');
+  const copied = page.waitForResponse((r) => r.url().endsWith('/api/codes'));
+  await page.getByTestId('result').getByRole('button', { name: 'Copy location' }).click();
+  const { code } = (await (await copied).json()) as { code: string };
+
+  await page.getByLabel('Address or code').check();
+  await page.getByRole('textbox').fill(shown);
+  await page.getByRole('button', { name: 'Find' }).click();
+  await expect(page.getByText('That address is shortened')).toBeVisible();
+  await page.getByRole('textbox').fill(code);
+  await page.getByRole('button', { name: 'Find' }).click();
+  await expect(heading).toHaveText(shown);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'About' }).click();
+  await expect(page.getByRole('heading', { name: 'About the library' })).toBeVisible();
+  await expect(page.getByTestId('about')).toContainText('WASD');
+  expect(errors).toEqual([]);
 });

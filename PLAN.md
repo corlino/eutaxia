@@ -93,7 +93,9 @@ The game tracks origin and steps for the whole session. Short addresses copy as 
 
 ### Controls
 
-WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen. Walking speed is about 3 m/s. Desktop only at first; touch controls are a separate project.
+WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen. Walking speed is about 3 m/s. 
+
+**On a phone or tablet:** a see-through joystick at the bottom left walks, faster the further it is pushed. Dragging anywhere else looks around, tapping a book or computer opens it, and round buttons at the bottom right are Draw and Menu. There is no jump. These appear for anyone using a finger (`src/game/Touch.tsx`). A tall screen gets a taller view so it is not like looking through a slot, books can be zoomed, and phones start with less distant detail. Added to a home screen, the library opens without the browser around it (`public/manifest.webmanifest` and the tags in `index.html`).
 
 ### Fast travel
 
@@ -123,11 +125,11 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 
 ## 6. Computers, books and scribing
 
-**Computer:** a loading bar fills for 2 seconds, then the desktop opens with Search and Forum. "You are here" is always visible. Only the forum asks for a login name. Three search fields: text, title, and address or code. Lowercase input is converted to capitals. Phrases are limited to one page (3,200 characters). Long addresses show their first and last digits.
+**Computer:** a loading bar fills for 2 seconds, then the desktop opens with Search, Forum and About, which explains the library and its controls (`src/game/About.tsx`). "You are here" is always visible, with a copy button: long addresses are shortened on screen, so they are copied as a code. Only the forum asks for a login name. Three search fields: text, title, and address or code. Lowercase input is converted to capitals. Phrases are limited to one page (3,200 characters). Long addresses show their first and last digits.
 
 **Book:** slides out when aimed at, then cover, then pages. Generate the text in a Web Worker as soon as the cover opens, so page 1 is ready on the next click. Add a "go to page" control: reaching page 212 by clicking is not reasonable, and search results depend on it.
 
-**Scribing:** players can draw on inner walls, floors, balconies, bridges, ceilings, desks and the bare stone of the outer walls. Bookcases, stairs, railings, columns, carved frames, computers, timber and lanterns cannot be drawn on. Lines are 11 mm wide and carry on across edges and round corners; each surface's part is saved separately. Strokes are saved as points on a named surface, to the nearest 2 mm, not as images. They cannot change format after launch. Others' marks arrive within about 7 minutes: Vercel keeps each room for 5, and open games ask every 2.5. Soot on sandstone, chalk on stone and walnut, as in the art direction.
+**Scribing:** players can draw on inner walls, floors, balconies, bridges, ceilings, desks (the top and every side) and the bare stone of the outer walls. Bookcases, stairs, railings, columns, carved frames, computers, timber and lanterns cannot be drawn on. Lines are 11 mm wide and carry on across edges and round corners; each surface's part is saved separately. Strokes are saved as points on a named surface, to the nearest 2 mm, not as images. They cannot change format after launch. Others' marks arrive within about 7 minutes: Vercel keeps each room for 5, and open games ask every 2.5. Each mark takes its colour from what it is on: dark brown on sandstone, pale stone on floors and ceilings, light brown on walnut. This replaces the soot and chalk of the art direction, and the colours can still change because they are not saved with drawings (`PENS` in `src/world/strokes.ts`).
 
 Two gaps in the rules that I've filled:
 

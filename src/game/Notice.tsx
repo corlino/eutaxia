@@ -9,7 +9,7 @@ export function Notice({ close }: { close: () => void }) {
         <h1>Privacy and reporting</h1>
         <h2>What other people can see</h2>
         <p>Drawings, forum names and forum posts are public, and are kept with no end date. There are no accounts, so nobody can edit or delete them from inside the library. Do not post anything private.</p>
-        <p>Copying the location of a book you searched for saves your search words with the code. Anyone who has the code can see them. Searching for words or a title sends nothing.</p>
+        <p>Copying the location of a book you searched for, or of a room you reached from there, saves your search words with the code. Anyone who has the code can see them. Searching for words or a title sends nothing.</p>
         <h2>What is saved about you</h2>
         <ul>
           <li>The time of each drawing, post and code.</li>
