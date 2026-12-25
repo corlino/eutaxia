@@ -4,6 +4,7 @@ import { PAGES } from '../engine/constants.ts';
 import { CLOTH_COLOURS } from '../engine/fingerprints.ts';
 import { BLOT } from '../engine/inkblot.ts';
 import type { Location } from '../engine/location.ts';
+import { BINDING } from '../worker/binding.ts';
 import { library } from '../worker/library.ts';
 import { Copy } from './Copy.tsx';
 import { PageView, type Mark } from './PageView.tsx';
@@ -12,12 +13,15 @@ import { closeBook, openBook, turnPage } from './sound.ts';
 
 type Cover = Awaited<ReturnType<typeof library.cover>>;
 
-/** The cover first, then page 1, then onward with each click. Page 0 is the cover. */
+/** Page 0 is the cover. Arrows on screen, the arrow keys, or a click on the book turn the pages. */
 export function Reader({ book, close }: { book: Location; close: () => void }) {
   const [cover, setCover] = useState<Cover>();
+  const [binding, setBinding] = useState<Uint8Array<ArrayBuffer>>();
   const [text, setText] = useState<BookText>();
   const [mark, setMark] = useState<Mark | null>(null);
   const [page, setPage] = useState(0);
+  /** What is in the page box while it is being typed, which may be nothing yet. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [big, setBig] = useState(false);
   const touch = useInterface((state) => state.touch);
   const [failed, setFailed] = useState(false);
@@ -29,6 +33,8 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
       if (current) setFailed(true);
     };
     library.cover(book).then((value) => current && setCover(value), fail);
+    // Without its texture a cover is still a cover, so this may fail.
+    library.binding(book).then((value) => current && setBinding(value), console.error);
     // Fetched while the cover is showing, so page 1 is ready on the next click.
     library.open(book).then((value) => current && setText(value), fail);
     library.mark(book).then((value) => current && setMark(value), fail);
@@ -47,13 +53,18 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
     seen.current = page;
   }, [page]);
 
-  const go = (to: number) => setPage(Math.min(PAGES, Math.max(0, Math.trunc(to) || 0)));
+  const go = (to: number) => {
+    setTyped(null);
+    setPage(Math.min(PAGES, Math.max(0, Math.trunc(to) || 0)));
+  };
 
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement) return;
-      if (event.code === 'ArrowRight') setPage((n) => Math.min(PAGES, n + 1));
-      if (event.code === 'ArrowLeft') setPage((n) => Math.max(0, n - 1));
+      const by = event.code === 'ArrowRight' ? 1 : event.code === 'ArrowLeft' ? -1 : 0;
+      if (!by || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault(); // or it would also move the cursor in the page box
+      setTyped(null);
+      setPage((n) => Math.min(PAGES, Math.max(0, n + by)));
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -65,6 +76,7 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
         <p>This book would not open. Close it and try again.</p>
       ) : page === 0 ? (
         <button type="button" className="cover" aria-label="Open the book" data-testid="cover" disabled={!cover} style={{ background: cover ? CLOTH_COLOURS[cover.cloth] : '#3a322a' }} onClick={() => go(1)}>
+          {binding && <Binding paint={binding} />}
           <span className="title" data-testid="title">{cover?.title}</span>
           {cover && <Blot ink={cover.inkblot} />}
         </button>
@@ -74,10 +86,23 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
         </button>
       )}
       <div className="bar">
-        <button type="button" disabled={page === 0} onClick={() => go(page - 1)}>Back</button>
-        <label>
-          Page <input type="number" min={1} max={PAGES} value={page || ''} onChange={(event) => go(Number(event.target.value))} /> of {PAGES}
-        </label>
+        <div className="turn">
+          <Turn label="Previous page" path="M15 4 7 12l8 8" disabled={page === 0} onClick={() => go(page - 1)} />
+          <label>
+            Page{' '}
+            <input
+              type="number" min={0} max={PAGES} value={typed ?? page}
+              onFocus={(event) => event.target.select()}
+              onChange={({ target: { value } }) => {
+                if (value) go(Number(value));
+                setTyped(Number(value) > PAGES ? null : value);
+              }}
+              onBlur={() => setTyped(null)}
+            />{' '}
+            of {PAGES}
+          </label>
+          <Turn label="Next page" path="m9 4 8 8-8 8" disabled={page === PAGES} onClick={() => go(page + 1)} />
+        </div>
         {mark && mark.page !== page && <button type="button" onClick={() => go(mark.page)}>Go to page {mark.page}</button>}
         {touch && page > 0 && <button type="button" aria-pressed={big} onClick={() => setBig(!big)}>{big ? 'Whole page' : 'Zoom in'}</button>}
         <Copy location={book} />
@@ -85,6 +110,24 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
       </div>
     </div>
   );
+}
+
+function Turn({ label, path, ...button }: { label: string; path: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} title={label} {...button}>
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d={path} />
+      </svg>
+    </button>
+  );
+}
+
+function Binding({ paint }: { paint: Uint8Array<ArrayBuffer> }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    canvas.current?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(paint.buffer), BINDING.width, BINDING.height), 0, 0);
+  }, [paint]);
+  return <canvas ref={canvas} className="binding" data-testid="binding" width={BINDING.width} height={BINDING.height} aria-hidden="true" />;
 }
 
 function Blot({ ink }: { ink: Uint8Array }) {
@@ -96,5 +139,5 @@ function Blot({ ink }: { ink: Uint8Array }) {
     ink.forEach((strength, i) => (image.data[i * 4 + 3] = strength)); // black, with ink as opacity
     context.putImageData(image, 0, 0);
   }, [ink]);
-  return <canvas ref={canvas} width={BLOT.width} height={BLOT.height} aria-hidden="true" />;
+  return <canvas ref={canvas} className="blot" width={BLOT.width} height={BLOT.height} aria-hidden="true" />;
 }

@@ -5,6 +5,7 @@ import { drawInkblot } from '../engine/inkblot.ts';
 import { applySteps, displayAddress, originRoom, plainAddress, type Location, type Origin } from '../engine/location.ts';
 import { generator, newSeed } from '../engine/random.ts';
 import { classify, kindOf, type Room } from '../engine/rooms.ts';
+import { paintBinding } from './binding.ts';
 
 /** Rebuilding a search result takes a whole book's work, so keep the last few. */
 const origins = new Map<string, Room>();
@@ -57,6 +58,13 @@ const api = {
     const slot = slotOf(location);
     const key = await roomKey(room);
     return { title: bookTitle(room, slot), inkblot: drawInkblot(await inkblotSeed(key, slot)), cloth: CLOTHS[roomCloths(key)[slot]!]! };
+  },
+
+  /** The texture behind a cover's title and inkblot. See BINDING for its size. */
+  async binding(location: Location) {
+    const slot = slotOf(location);
+    const key = await roomKey(resolve(location));
+    return paintBinding(await inkblotSeed(key, slot), CLOTHS[roomCloths(key)[slot]!]!);
   },
 
   /** Cloth of every book in rooms around a location, for drawing shelves. */

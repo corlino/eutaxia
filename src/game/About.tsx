@@ -27,12 +27,14 @@ export function About() {
           <li>Drag the circle to walk. Drag further to walk faster.</li>
           <li>Drag anywhere else to look around.</li>
           <li>Tap a book or computer nearby to open it.</li>
+          <li>In a book, tap the arrows or the page to turn pages, or type a page number. Page 0 is the cover.</li>
           <li>Tap Draw, then draw with one finger. Tap Done to finish.</li>
         </ul>
       ) : (
         <ul>
           <li>WASD or arrow keys to walk, and the mouse to look around.</li>
           <li>Click a book or computer nearby to open it.</li>
+          <li>In a book, use the left and right arrow keys to turn pages, or type a page number. Page 0 is the cover.</li>
           <li>E to draw with the mouse, and E again to finish.</li>
           <li>Space to jump, and Esc to stop.</li>
         </ul>

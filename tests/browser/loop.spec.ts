@@ -21,7 +21,7 @@ test('search for words, travel to the book, and read them on the page', async ({
 
   await clickView(page);
   await page.getByTestId('cover').click();
-  await expect(page.getByLabel('Page', { exact: false }).last()).toHaveValue('1');
+  await expect(page.getByRole('spinbutton')).toHaveValue('1');
   // The site's own fonts, not whatever this computer has: 80 letters are exactly this wide in ours.
   const print = await page.getByTestId('page').evaluate(async (el) => {
     await document.fonts.ready;
@@ -32,7 +32,7 @@ test('search for words, travel to the book, and read them on the page', async ({
   expect(print.loaded).toEqual(['DejaVu Mono loaded', 'Gelasio loaded']);
   expect(print.columns).toBeCloseTo(80 * 0.602, 0);
   await page.getByRole('button', { name: 'Turn the page' }).click();
-  await expect(page.getByLabel('Page', { exact: false }).last()).toHaveValue('2');
+  await expect(page.getByRole('spinbutton')).toHaveValue('2');
   if (at! !== 2) await page.getByRole('button', { name: `Go to page ${at}` }).click();
   await expect(page.locator('mark').first()).toBeVisible();
   expect((await page.locator('mark').allTextContents()).join('')).toBe('SOMEONE WAS HERE BEFORE ME.');
@@ -41,7 +41,7 @@ test('search for words, travel to the book, and read them on the page', async ({
   expect(errors).toEqual([]);
 });
 
-test('go to a typed address with reduced motion, and search rejects what books cannot hold', async ({ page }) => {
+test('go to a typed address with reduced motion, turn pages, and search rejects what books cannot hold', async ({ page }) => {
   const errors = await openComputer(page, true);
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('textbox').fill('room 12');
@@ -61,6 +61,29 @@ test('go to a typed address with reduced motion, and search rejects what books c
   await expect(page.getByTestId('readout')).toContainText('aim: book 368');
   await clickView(page);
   await expect(page.getByTestId('title')).toHaveText('OL SQBTVAJ');
+
+  // The cover is page 0. Pages turn with the arrows on screen, the arrow keys or a page number.
+  const number = page.getByRole('spinbutton');
+  const back = page.getByRole('button', { name: 'Previous page' });
+  const next = page.getByRole('button', { name: 'Next page' });
+  await expect(page.getByTestId('binding')).toBeVisible();
+  await expect(number).toHaveValue('0');
+  await expect(back).toBeDisabled();
+  await next.click();
+  await expect(number).toHaveValue('1');
+  await expect(page.getByTestId('page')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(number).toHaveValue('2');
+  await back.click();
+  await expect(number).toHaveValue('1');
+  await number.fill('');
+  await expect(page.getByTestId('page')).toBeVisible(); // emptying the box to type does not jump to the cover
+  await number.fill('409');
+  await number.press('ArrowRight'); // still works with the cursor in the box
+  await expect(number).toHaveValue('410');
+  await expect(next).toBeDisabled();
+  await number.fill('0');
+  await expect(page.getByTestId('cover')).toBeVisible();
   expect(errors).toEqual([]);
 });
 

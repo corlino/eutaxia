@@ -31,6 +31,7 @@ const call = (name: keyof LibraryApi) => (...args: unknown[]) =>
 export const library = {
   describe: call('describe'),
   cover: call('cover'),
+  binding: call('binding'),
   open: call('open'),
   cloths: call('cloths'),
   mark: call('mark'),
