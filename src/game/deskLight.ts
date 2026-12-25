@@ -53,7 +53,10 @@ export function readDeskLight(corners: Uint8Array) {
   }
 }
 
-/** Light saved in the wood at a place on the side of the desk. */
+/** The sides of a desk are in deep shade, so marks there get a little extra light to be readable. */
+const EXTRA = 0.07;
+
+/** Light saved in the wood at a place on the side of the desk, brightened for marks. */
 export function deskLight(surface: Surface, u: number, v: number): [number, number, number] {
   let best: Panel | undefined;
   let nearest = Infinity;
@@ -66,5 +69,6 @@ export function deskLight(surface: Surface, u: number, v: number): [number, numb
   const { light } = best;
   const share = (value: number, [low, high]: [number, number]) => Math.min(1, Math.max(0, (value - low) / (high - low)));
   const [s, t] = [share(u, best.u), share(v, best.v)];
-  return [0, 1, 2].map((k) => (light[0][k]! * (1 - s) + light[1][k]! * s) * (1 - t) + (light[2][k]! * (1 - s) + light[3][k]! * s) * t) as [number, number, number];
+  const [amber, olive, shade] = [0, 1, 2].map((k) => (light[0][k]! * (1 - s) + light[1][k]! * s) * (1 - t) + (light[2][k]! * (1 - s) + light[3][k]! * s) * t) as [number, number, number];
+  return [amber, Math.sqrt(olive * olive + EXTRA), shade]; // saved as square roots
 }

@@ -149,7 +149,7 @@ function doorWall(s: Solids, angle: number) {
   for (const side of [-1, 1]) {
     s.prism(band(angle, inside, outside, Math.min(side * wide, side * (DOOR_HALF - 0.01)), Math.max(side * wide, side * (DOOR_HALF - 0.01))), 0, DOOR_HEIGHT, M.walnut, NO_ENDS);
   }
-  const lintel = wide + (s.level === 0 ? 0.08 : 0);
+  const lintel = wide + (s.level === 0 ? CASING.lap : 0);
   s.prism(band(angle, inside - 0.01, outside + 0.03, -lintel, lintel), DOOR_HEIGHT - 0.01, DOOR_HEIGHT + CASING.top, M.walnut);
 }
 

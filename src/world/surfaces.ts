@@ -9,7 +9,7 @@ import { signOf, type Walker } from './walk.ts';
 
 /**
  * Where players can draw: walls, floors (with balconies and bridges), ceilings and desks, on top and round the sides. Outside,
- * only the bare stone counts, not the bookcases, the carved frames or the lanterns.
+ * that is the bare stone and the front of the carved arches, not the bookcases or the lanterns.
  * A place on a surface is two numbers in metres, `u` and `v`:
  *   walls    along the wall, height
  *   bridges  distance from the centre of the "+" room that owns it, sideways
@@ -54,7 +54,9 @@ export const DESK_SIDES = {
 export const isDeskSide = (surface: Surface): surface is keyof typeof DESK_SIDES => surface in DESK_SIDES;
 
 /** Sandstone, inside or out. Everything else is grey stone or walnut. */
-export const isWall = (surface: Surface) => surface.startsWith('wall') || surface.startsWith('outer');
+export const isWall = (surface: Surface) => /^(wall|outer|frame)/.test(surface);
+/** How far out an upright stone surface stands. */
+const standsAt = (surface: Surface) => (surface.startsWith('wall') ? WALL_IN - LIFT : WALL_OUT + LIFT + (surface.startsWith('frame') ? FRAME_DEPTH : 0));
 
 /** Position and facing of a place on a surface, in the owning room's own directions. */
 export function onSurface(surface: Surface, u: number, v: number): [x: number, y: number, z: number] {
@@ -71,7 +73,7 @@ export function onSurface(surface: Surface, u: number, v: number): [x: number, y
     const [x, z] = at(DOOR_ANGLES[index]!, u, v);
     return [x, LIFT, z];
   }
-  const [x, z] = at(ANGLES[index]!, surface.startsWith('outer') ? WALL_OUT + LIFT : WALL_IN - LIFT, u);
+  const [x, z] = at(ANGLES[index]!, standsAt(surface), u);
   return [x, v, z];
 }
 
@@ -82,7 +84,7 @@ export function normalOf(surface: Surface): [x: number, y: number, z: number] {
     return plane === 0 ? [out, 0, 0] : [0, 0, out];
   }
   if (!isWall(surface)) return [0, 1, 0];
-  const [x, z] = at(ANGLES[Number(surface.slice(-1))]!, surface.startsWith('outer') ? 1 : -1, 0);
+  const [x, z] = at(ANGLES[Number(surface.slice(-1))]!, surface.startsWith('wall') ? -1 : 1, 0);
   return [x, 0, z];
 }
 
@@ -106,26 +108,43 @@ const inStrip = (angle: number, x: number, z: number) => {
   return out > STAIR_IN && along + LEG / 2 > LANDING_TO && along + LEG / 2 < STAIR_END;
 };
 
-/** The arch with its frame and star, on the outside of all six walls. */
-const inFrame = (along: number, y: number) => {
-  if (Math.abs(along) >= GATEWAY_HALF) return false;
-  if (y < ARCH.spring) return Math.abs(along) > DOOR_HALF || y > DOOR_HEIGHT;
-  if (Math.hypot(along, y - STAR.y) < STAR.radius) return true;
-  return y < archTop(along) && (Math.abs(along) > GATEWAY_HALF - ARCH.ring || y > archTop(along, ARCH.ring));
+/** The board across the top of a bookcase, which stands out further than the arch. */
+const SHELF_TOP = 0.15;
+const onShelfTop = (angle: number, y: number) => !isDoor(angle) && y > CASE.top && y < ARCH.spring;
+/** The front of the carved arch, on the outside of all six walls. */
+const onFrame = (angle: number, along: number, y: number) => {
+  const side = Math.abs(along);
+  if (side >= GATEWAY_HALF || y <= 0 || onShelfTop(angle, y)) return false;
+  return y < ARCH.spring ? side > GATEWAY_HALF - ARCH.ring : y < archTop(along) && (side > GATEWAY_HALF - ARCH.ring || y > archTop(along, ARCH.ring));
 };
+/** The board over a doorway is a little wider than the posts beside it. */
+const inLintel = (along: number, y: number) => Math.abs(along) < DOOR_HALF + CASING.width + CASING.lap && y > DOOR_HEIGHT - 0.01 && y < DOOR_HEIGHT + CASING.top;
+/** How far whatever is fixed to the outside of a wall stands out from it, or 0 for bare stone and openings. The same sizes as in parts.ts. */
+function standsOut(angle: number, along: number, y: number): number {
+  const side = Math.abs(along);
+  if (onFrame(angle, along, y)) return FRAME_DEPTH;
+  if (y > ARCH.spring) return Math.hypot(along, y - STAR.y) < STAR.radius ? 0.05 : 0;
+  if (isDoor(angle)) {
+    if (inLintel(along, y)) return CASING.depth + 0.03;
+    return side > DOOR_HALF && side < DOOR_HALF + CASING.width && y < DOOR_HEIGHT ? CASING.depth : 0;
+  }
+  if (side >= GATEWAY_HALF) return 0;
+  if (onShelfTop(angle, y)) return SHELF_TOP;
+  return y < CASE.bottom || side > CASE.half ? 0.06 : 0;
+}
 /** Bands and brackets at the top of the outer walls. */
 const inTimber = (along: number, y: number) => y > CORNICE || (y > BRACKETS.low && BRACKETS.along.some((middle) => Math.abs(along - middle) < BRACKETS.half));
 /** Timber around the inside of a doorway. */
-const inCasing = (angle: number, along: number, y: number) => isDoor(angle) && Math.abs(along) < DOOR_HALF + CASING.width && y < DOOR_HEIGHT + CASING.top;
+const inCasing = (angle: number, along: number, y: number) => isDoor(angle) && (inLintel(along, y) || (Math.abs(along) < DOOR_HALF + CASING.width && y < DOOR_HEIGHT));
 const inBookcase = (angle: number, along: number, y: number) => !isDoor(angle) && Math.abs(along) < CASE.half && y < CASE.top;
 
 /** Walls, frames, stairs, columns, the desk and the computer hide what is behind them. */
 function solidAt(x: number, y: number, z: number, isolated: boolean): boolean {
   const reach = Math.max(...ANGLES.map((angle) => against(angle, x, z).out));
-  if (reach > WALL_IN && reach < WALL_OUT + FRAME_DEPTH && y > 0 && y < CEILING) {
+  if (reach > WALL_IN && reach < WALL_OUT + SHELF_TOP && y > 0 && y < CEILING) {
     const angle = ANGLES.find((each) => against(each, x, z).out === reach)!;
     const { along } = against(angle, x, z);
-    if (reach < WALL_OUT ? !inDoorway(angle, along, y) : inFrame(along, y) && !inDoorway(angle, along, y)) return true;
+    if (reach < WALL_OUT ? !inDoorway(angle, along, y) : reach < WALL_OUT + standsOut(angle, along, y)) return true;
   }
   if (y > BRACKETS.low && reach > STAIR_IN - CEILING_BEAM.depth && reach < STAIR_IN && y > CEILING_BEAM.low) return true;
   if (y > DRUMS[0][1] && y < CEILING) {
@@ -203,10 +222,20 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
     const { along } = against(ANGLES[side]!, p.x, p.z);
     const angle = ANGLES[side]!;
     if (!inDoorway(angle, along, p.y)) {
-      const drawable = p.y > 0 && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(inFrame(along, p.y) || inTimber(along, p.y) || inBookcase(angle, along, p.y)));
+      const drawable = p.y > 0 && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(standsOut(angle, along, p.y) || inTimber(along, p.y) || inBookcase(angle, along, p.y)));
       offer(meets, drawable ? { surface: `${inside ? 'wall' : 'outer'}-${side}` as Surface, room: here, u: along, v: p.y } : null);
     }
   }
+
+  // The front of an arch, which stands out from the wall behind it. From below it looks like part of the wall.
+  if (!inside) ANGLES.forEach((angle, index) => {
+    const toward = against(angle, d.x, d.z).out;
+    if (toward > -1e-9) return;
+    const t = (WALL_OUT + FRAME_DEPTH - against(angle, e.x, e.z).out) / toward;
+    const p = point(t);
+    const { along } = against(angle, p.x, p.z);
+    if (onFrame(angle, along, p.y)) offer(t, { surface: `frame-${index}` as Surface, room: here, u: along, v: p.y });
+  });
 
   if (isolated && d.y < 0) {
     const t = (DESK.height - e.y) / d.y;

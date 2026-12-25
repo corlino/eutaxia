@@ -39,7 +39,7 @@ export function archTop(along: number, inset = 0): number {
 /** The jade star in the middle of each arch. */
 export const STAR = { y: 3.08, radius: 0.24 };
 /** Timber around the inside of each doorway. */
-export const CASING = { width: 0.13, top: 0.11, depth: 0.04 };
+export const CASING = { width: 0.13, top: 0.11, depth: 0.04, lap: 0.08 };
 /** Bands at the top of the outer walls, and round the edge of the ceiling inside. */
 export const CORNICE = 3.92;
 export const CEILING_BEAM = { low: 3.94, depth: 0.14 };

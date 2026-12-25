@@ -19,6 +19,11 @@ it('drawings on the sides of desks, which came later, stay where they are', () =
   });
 });
 
+it('drawings on the front of arches, which came later too, stay where they are', () => {
+  const places = SURFACES.filter((name) => name.startsWith('frame')).map((name) => onSurface(name, 1.45, 1).map((n) => Math.round(n * 1000)));
+  expect(places).toEqual([[4781, 1000, 1450], [1135, 1000, 4865], [-3646, 1000, 3415], [-4781, 1000, -1450], [-1135, 1000, -4865], [3646, 1000, -3415]]);
+});
+
 it('codes already saved are still accepted', () => {
   for (const saved of SAVED) expect(locationSchema.parse(saved)).toEqual(saved);
 });

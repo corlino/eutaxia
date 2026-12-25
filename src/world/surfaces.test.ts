@@ -3,7 +3,7 @@ import { drawingSchema, LIMITS, SURFACES } from '../../server/shared.ts';
 import { generator } from '../engine/random.ts';
 import { facingOf, kindAfter, typeOf, type RoomKind } from '../engine/rooms.ts';
 import { offset } from './neighbourhood.ts';
-import { at, BALCONY, CASING, DOOR_HALF, LANTERN, SPACING, STAIR_IN, WALL_IN, WALL_OUT } from './plan.ts';
+import { archTop, at, BALCONY, CASING, DOOR_HALF, FRAME_DEPTH, LANTERN, SPACING, STAIR_IN, WALL_IN, WALL_OUT } from './plan.ts';
 import { addInk, inParts, noInk, simplify, toUnits } from './strokes.ts';
 import { normalOf, onSurface, spotAt } from './surfaces.ts';
 import { trace } from './trace.ts';
@@ -47,14 +47,27 @@ describe('surfaces for drawing', () => {
     expect(see(ISOLATED, [0, 0.7], [0.7, 0.6, -0.2])?.surface).toBe('desk');
     expect(see(PLUS, [0.75, 1.4], [0.75, 0.3, 0.37])?.surface).toBe('floor');
   });
-  it('include the bare stone outside, but not bookcases, frames or columns', () => {
+  it('include the bare stone outside and the front of the arches, but not bookcases or columns', () => {
     const outside = (angle: number, along: number, y: number) => see(PLUS, at(angle, 6, along), flat(at(angle, WALL_OUT, along), y))?.surface;
     expect(outside(0, 1.8, 1.5)).toBe('outer-0');
     expect(outside(60, 1.8, 1.5)).toBe('outer-1');
     expect(outside(60, 0, 2.8)).toBe('outer-1'); // above a bookcase
     expect(outside(0, 0, 2.8)).toBe('outer-0'); // above a doorway
     for (const y of [0.3, 1.5, 2.2]) expect(outside(60, 1.2, y)).toBeUndefined();
-    for (const angle of [0, 60]) expect(outside(angle, 1.4, 1.5)).toBeUndefined();
+    // The arch stands out from the wall, and its front is the same stone.
+    const front = (angle: number, along: number, y: number) => see(PLUS, at(angle, 6, along), flat(at(angle, WALL_OUT + FRAME_DEPTH, along), y))?.surface;
+    expect(front(0, 1.45, 1.5)).toBe('frame-0');
+    expect(front(60, -1.45, 1.5)).toBe('frame-1');
+    for (const angle of [0, 60]) expect(front(angle, 0, archTop(0) - 0.05)).toBe(`frame-${angle / 60}`);
+    // And the bare stone just above it.
+    for (const angle of [0, 60]) expect(see(PLUS, at(angle, WALL_OUT + 0.9, 0.7), flat(at(angle, WALL_OUT, 0.7), 3.79))?.surface).toBe(`outer-${angle / 60}`);
+    // Right up to the timber round a doorway: above it, and beside it. Not the timber itself.
+    expect(outside(0, 0, 2.42)).toBe('outer-0');
+    expect(outside(0, 1.31, 1.2)).toBe('outer-0');
+    expect(outside(0, 0, 2.27)).toBeUndefined();
+    expect(outside(0, 1.17, 1.2)).toBeUndefined();
+    // The board along the top of a bookcase.
+    expect(outside(60, 0, 2.38)).toBeUndefined();
     expect(outside(60, 0, 3.6)).toBeUndefined();
     expect(outside(60, 2.5, 1.5)).toBeUndefined();
     expect(outside(0, 0, 3.1)).toBeUndefined(); // the star
@@ -141,7 +154,7 @@ describe('surfaces for drawing', () => {
       }
     }
     // The sides of a desk are small enough to be missed by chance, and are checked above.
-    expect([...seen].filter((name) => !name.startsWith('desk-')).sort()).toEqual(['bridge-0', 'bridge-1', 'bridge-2', 'ceiling', 'desk', 'floor', 'outer-0', 'outer-1', 'outer-2', 'outer-3', 'outer-4', 'outer-5', 'wall-0', 'wall-1', 'wall-2', 'wall-3', 'wall-4', 'wall-5']);
+    expect([...seen].filter((name) => !name.startsWith('desk-')).sort()).toEqual(['bridge-0', 'bridge-1', 'bridge-2', 'ceiling', 'desk', 'floor', 'frame-0', 'frame-1', 'frame-2', 'frame-3', 'frame-4', 'frame-5', 'outer-0', 'outer-1', 'outer-2', 'outer-3', 'outer-4', 'outer-5', 'wall-0', 'wall-1', 'wall-2', 'wall-3', 'wall-4', 'wall-5']);
     // The far end of a bridge is the furthest place anyone can draw.
     expect(toUnits(SPACING - BALCONY)).toBeLessThan(LIMITS.furthest);
   });
