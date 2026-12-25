@@ -22,6 +22,15 @@ test('search for words, travel to the book, and read them on the page', async ({
   await clickView(page);
   await page.getByTestId('cover').click();
   await expect(page.getByLabel('Page', { exact: false }).last()).toHaveValue('1');
+  // The site's own fonts, not whatever this computer has: 80 letters are exactly this wide in ours.
+  const print = await page.getByTestId('page').evaluate(async (el) => {
+    await document.fonts.ready;
+    const range = document.createRange();
+    range.selectNodeContents(el.firstElementChild!);
+    return { loaded: [...document.fonts].map((f) => `${f.family.replaceAll('"', '')} ${f.status}`).sort(), columns: range.getBoundingClientRect().width / parseFloat(getComputedStyle(el).fontSize) };
+  });
+  expect(print.loaded).toEqual(['DejaVu Mono loaded', 'Gelasio loaded']);
+  expect(print.columns).toBeCloseTo(80 * 0.602, 0);
   await page.getByRole('button', { name: 'Turn the page' }).click();
   await expect(page.getByLabel('Page', { exact: false }).last()).toHaveValue('2');
   if (at! !== 2) await page.getByRole('button', { name: `Go to page ${at}` }).click();

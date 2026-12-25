@@ -24,10 +24,10 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .reader { background: rgb(0 0 0 / 0.75); }
 .cover, .sheet { border: 0; box-shadow: 0 10px 50px #000; box-sizing: border-box; height: min(80vh, 122vw); flex: none; }
 .cover { aspect-ratio: 0.72; padding: 5vh 5vh 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-radius: 2px 6px 6px 2px; }
-.game .cover .title { min-height: 1.4em; font: 400 min(4.6vh, 7vw) / 1.4 Georgia, serif; letter-spacing: 0.08em; color: #000; white-space: pre; }
+.game .cover .title { min-height: 1.4em; font: 400 min(4.6vh, 7vw) / 1.4 'Gelasio', Georgia, serif; letter-spacing: 0.08em; color: #000; white-space: pre; }
 .cover canvas { height: 74%; max-width: 100%; margin-bottom: 9%; }
 .sheet { background: #ede6d6; padding: 0 2.6vh; aspect-ratio: 0.9; max-width: 96vw; }
-.page-text { margin: 0; text-align: left; font: 10px / 1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
+.page-text { margin: 0; text-align: left; font: 10px / 1.35 'DejaVu Mono', Menlo, Consolas, monospace; font-variant-ligatures: none; white-space: pre; }
 .sheet .page-text { font-size: min(1.36vh, 1.85vw); color: #1b1512; }
 .page-text mark { background: #ffb862; color: #1b1512; }
 .bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 18px; }

@@ -17,6 +17,7 @@ import { Footsteps } from './Footsteps.tsx';
 import { Pace } from './Pace.tsx';
 import { soundState, wake } from './sound.ts';
 import { currentRoom, debug, useInterface, world } from './state.ts';
+import './fonts/fonts.css';
 import './game.css';
 
 export function Game() {
@@ -24,6 +25,11 @@ export function Game() {
   const [sharpness, setSharpness] = useState(1.5);
   const [notice, setNotice] = useState(false);
   const readout = useRef<HTMLPreElement>(null);
+
+  // Fetched early, so the first book never opens with blank or changing letters.
+  useEffect(() => {
+    for (const font of ['Gelasio', 'DejaVu Mono']) document.fonts.load(`16px '${font}'`).catch(console.error);
+  }, []);
 
   const enter = useCallback(() => {
     wake();
