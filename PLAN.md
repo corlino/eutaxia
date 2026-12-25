@@ -174,7 +174,7 @@ The walkable grey library is in `src/world/` (shape and walking) and `src/game/`
 
 The shared world is in `server/`. `server/app.ts` is the whole API. `npm run dev` runs it with a local database in `.data/`; delete that folder to start empty. On Vercel, `api/index.ts` runs the same code with Neon. The hide page is at `?admin`; its password is `local` on your own computer.
 
-The address engine is in `src/engine/`, and runs in a worker in `src/worker/`. `npm run dev` starts the library. `npm test` checks the engine and `npm run test:browsers` checks it in three browser engines. The known-good books for the world freeze are in `src/engine/golden.json`, and are locked.
+The address engine is in `src/engine/`, and runs in a worker in `src/worker/`. `npm run dev` starts the library. `npm test` runs the unit tests and `npm run test:browsers` plays the game in three browser engines. GitHub runs the unit tests and the browser tests that need no 3D, because its computers have no graphics card. **Run `npm run test:browsers` yourself before each release.** The known-good books for the world freeze are in `src/engine/golden.json`, and are locked.
 
 Each stage ends with something you can try.
 

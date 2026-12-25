@@ -19,4 +19,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx playwright install --with-deps
-      - run: npm run test:browsers
+      # GitHub's computers have no graphics card, so the 3D tests would take longer than the time limit.
+      # Run them all with `npm run test:browsers` on your own computer before each release.
+      - run: npm run test:browsers -- address.spec.ts
