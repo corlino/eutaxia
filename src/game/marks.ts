@@ -1,6 +1,6 @@
 import type { Drawing, Surface } from '../../server/shared.ts';
 import type { Location } from '../engine/location.ts';
-import { inParts } from '../world/strokes.ts';
+import { inParts, type Lines } from '../world/strokes.ts';
 import { library } from '../worker/library.ts';
 import { api, ApiError } from './api.ts';
 import { useInterface } from './state.ts';
@@ -96,16 +96,16 @@ export async function refresh(names: string[], again: boolean) {
   for (const [room, marks] of wanted) {
     marks.loading = true;
     if (marks.loaded) continue;
-    for (const { room: where, id, surface, strokes } of mine) {
-      if (where !== room || marks.drawings.has(id)) continue;
-      marks.drawings.set(id, { id, surface, strokes });
+    for (const { room: where, time: _, ...drawing } of mine) {
+      if (where !== room || marks.drawings.has(drawing.id)) continue;
+      marks.drawings.set(drawing.id, drawing);
       marks.version++;
     }
   }
   try {
     const { complete, drawings } = await api.drawingsNear([...wanted.keys()]);
     if (complete) {
-      for (const { room, id, surface, strokes } of drawings) receive(wanted.get(room)!, { id, surface, strokes });
+      for (const { room, ...drawing } of drawings) receive(wanted.get(room)!, drawing);
       for (const marks of wanted.values()) marks.loaded = true;
     } else await Promise.all([...wanted].map(([room, marks]) => refreshRoom(room, marks)));
   } catch (error) {
@@ -127,14 +127,14 @@ async function refreshRoom(room: string, marks: RoomMarks) {
 }
 
 let unsentId = -1;
-const unsent: { id: number; room: string; surface: Surface; strokes: number[][] }[] = [];
+const unsent: (Drawing & { room: string })[] = [];
 let sending = false;
 
 /** Shows the player's strokes at once, and saves them in the background. */
-export function addMine(room: string, surface: Surface, strokes: number[][]) {
+export function addMine(room: string, surface: Surface, lines: Lines) {
   const marks = roomMarks(room);
-  for (const part of inParts(strokes)) {
-    const drawing = { id: unsentId--, surface, strokes: part };
+  for (const part of inParts(lines)) {
+    const drawing = { id: unsentId--, surface, ...part };
     marks.drawings.set(drawing.id, drawing);
     unsent.push({ ...drawing, room });
   }
@@ -147,10 +147,10 @@ async function send() {
   sending = true;
   const { setProblem } = useInterface.getState();
   while (unsent.length) {
-    const { id, room, surface, strokes } = unsent[0]!;
+    const { id, room, ...lines } = unsent[0]!;
     try {
-      const saved = await api.draw({ room, surface, strokes });
-      const drawing = { id: saved.id, surface, strokes };
+      const saved = await api.draw({ room, ...lines });
+      const drawing = { id: saved.id, ...lines };
       const marks = rooms.get(room);
       if (marks) {
         marks.drawings.delete(id);

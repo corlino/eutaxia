@@ -1,0 +1,1 @@
+ALTER TABLE "drawings" ADD COLUMN "widths" jsonb;

@@ -33,7 +33,7 @@ export const api = {
   drawingsNear: (rooms: string[]) => call<{ complete: boolean; drawings: (Drawing & { room: string })[] }>(`/drawings?rooms=${[...rooms].sort().join()}`),
   drawings: (room: string, after: number) => call<{ drawings: Drawing[]; more: boolean }>(`/rooms/${room}/drawings${after ? `?after=${after}` : ''}`),
   // keepalive lets a save finish even if the page is closing.
-  draw: (drawing: { room: string; surface: Surface; strokes: number[][] }) => call<{ id: number }>('/drawings', drawing, { keepalive: true }),
+  draw: (drawing: { room: string; surface: Surface; strokes: number[][]; widths?: number[][] }) => call<{ id: number }>('/drawings', drawing, { keepalive: true }),
   posts: (before?: number) => call<{ posts: Post[]; more: boolean }>(`/posts${before === undefined ? '' : `?before=${before}`}`),
   post: (name: string, message: string) => call<{ post: Post }>('/posts', { name, message }),
   saveCode: (location: Location) => call<{ code: string }>('/codes', location),

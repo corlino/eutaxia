@@ -105,7 +105,7 @@ export function Drawings() {
         const ink = noInk();
         // Oldest first, so later marks lie on top. Marks not saved yet have negative numbers and come last.
         const order = [...marks.drawings.values()].sort((a, b) => (a.id > 0 ? a.id : 1e15 - a.id) - (b.id > 0 ? b.id : 1e15 - b.id));
-        for (const { surface, strokes } of order) addInk(ink, surface, strokes, shown.isolated, deskLight);
+        for (const drawing of order) addInk(ink, drawing.surface, drawing, shown.isolated, deskLight);
         shown.mesh.geometry.dispose();
         shown.mesh.geometry = new BufferGeometry();
         fillInk(shown.mesh.geometry, ink);

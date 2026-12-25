@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import * as schema from './schema.js';
 import {
   CODE_LETTERS, codeSchema, drawingSchema, hideSchema, idSchema, LIMITS, locationSchema, postSchema, roomKeySchema, roomKeysSchema,
-  type AdminItem, type Drawing, type Post, type Surface,
+  type AdminItem, type Post, type Surface,
 } from './shared.js';
 
 const { drawings, posts, shortCodes, rateLimits } = schema;
@@ -87,28 +87,31 @@ export function createApp({ db, rateSecret, adminSecret }: Settings) {
     if (row!.count > most) throw refuse(429, 'You have done that a lot. Wait a few minutes and try again.');
   }
 
+  /** Leaves out widths where there are none. */
+  const showDrawing = <T extends { surface: string; widths: number[][] | null }>({ widths, ...row }: T) => ({ ...row, surface: row.surface as Surface, ...(widths && { widths }) });
+
   /**
    * Everything in the rooms around a player, in one request. If there is too much for one reply it says so,
    * and the game asks room by room instead.
    */
   app.get('/drawings', async (c) => {
     const rooms = check(roomKeysSchema, c.req.query('rooms')?.split(','));
-    const rows = await db.select({ id: drawings.id, room: drawings.room, surface: drawings.surface, strokes: drawings.strokes }).from(drawings)
+    const rows = await db.select({ id: drawings.id, room: drawings.room, surface: drawings.surface, strokes: drawings.strokes, widths: drawings.widths }).from(drawings)
       .where(and(inArray(drawings.room, rooms), eq(drawings.hidden, false)))
       .orderBy(drawings.id).limit(LIMITS.drawingsPerPage + 1);
     const complete = rows.length <= LIMITS.drawingsPerPage;
     c.header('cache-control', WORLD_REFRESH);
-    return c.json({ complete, drawings: complete ? (rows as (Drawing & { room: string })[]) : [] });
+    return c.json({ complete, drawings: complete ? rows.map(showDrawing) : [] });
   });
 
   app.get('/rooms/:room/drawings', async (c) => {
     const room = check(roomKeySchema, c.req.param('room'));
     const after = check(idSchema, c.req.query('after') ?? 0);
-    const rows = await db.select({ id: drawings.id, surface: drawings.surface, strokes: drawings.strokes }).from(drawings)
+    const rows = await db.select({ id: drawings.id, surface: drawings.surface, strokes: drawings.strokes, widths: drawings.widths }).from(drawings)
       .where(and(eq(drawings.room, room), gt(drawings.id, after), eq(drawings.hidden, false)))
       .orderBy(drawings.id).limit(LIMITS.drawingsPerPage);
     c.header('cache-control', WORLD_REFRESH);
-    return c.json({ drawings: rows as Drawing[], more: rows.length === LIMITS.drawingsPerPage });
+    return c.json({ drawings: rows.map(showDrawing), more: rows.length === LIMITS.drawingsPerPage });
   });
 
   app.post('/drawings', async (c) => {
@@ -175,7 +178,7 @@ export function createApp({ db, rateSecret, adminSecret }: Settings) {
     if (c.req.query('kind') === 'drawing') {
       const inRoom = room === undefined ? undefined : eq(drawings.room, check(roomKeySchema, room));
       const rows = await db.select().from(drawings).where(and(lt(drawings.id, before), inRoom)).orderBy(desc(drawings.id)).limit(30);
-      items = rows.map((row) => ({ ...row, kind: 'drawing', surface: row.surface as Surface, at: row.at.toISOString() }));
+      items = rows.map((row) => ({ ...showDrawing(row), kind: 'drawing', at: row.at.toISOString() }));
     } else {
       const rows = await db.select().from(posts).where(lt(posts.id, before)).orderBy(desc(posts.id)).limit(30);
       items = rows.map((row) => ({ ...row, kind: 'post', at: row.at.toISOString() }));

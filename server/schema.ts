@@ -10,6 +10,8 @@ export const drawings = pgTable('drawings', {
   room: text().notNull(),
   surface: text().notNull(),
   strokes: jsonb().$type<number[][]>().notNull(),
+  /** Drawings from before lines varied in width have none. */
+  widths: jsonb().$type<number[][]>(),
   at: at(),
   hidden: boolean().notNull().default(false),
 }, (t) => [index('drawings_room').on(t.room, t.id).where(sql`not ${t.hidden}`)]);

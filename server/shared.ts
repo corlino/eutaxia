@@ -15,6 +15,8 @@ export const LIMITS = {
   points: 2500,
   /** Whole numbers of 2 mm, so 15 m from the centre of a room: the far end of a bridge. */
   furthest: 7500,
+  /** Line widths, in tenths of 2 mm: 2 mm to 2 cm. */
+  widths: { least: 10, most: 100 },
   drawingsPerPage: 100,
   /** Rooms in one request: the player's own, six around it, and one above and below, with room to spare. */
   roomsAtOnce: 12,
@@ -51,7 +53,9 @@ export const drawingSchema = z.strictObject({
   surface: z.enum(SURFACES),
   strokes: z.array(strokeSchema).min(1).max(LIMITS.strokes)
     .refine((strokes) => strokes.reduce((n, s) => n + s.length / 2, 0) <= LIMITS.points, 'That drawing is too long.'),
-});
+  /** One for each point of each stroke. Left out, every line is the usual width. */
+  widths: z.array(z.array(z.int().min(LIMITS.widths.least).max(LIMITS.widths.most)).max(LIMITS.points)).max(LIMITS.strokes).optional(),
+}).refine(({ strokes, widths }) => !widths || (widths.length === strokes.length && widths.every((each, i) => each.length === strokes[i]!.length / 2)), 'Each point needs one width.');
 
 // Invisible control characters are refused. Line breaks are fine in messages.
 const readable = /^[^\p{Cc}\p{Cf}]*$/u;
@@ -86,6 +90,7 @@ export interface Drawing {
   id: number;
   surface: Surface;
   strokes: number[][];
+  widths?: number[][];
 }
 export interface Post {
   id: number;
@@ -93,4 +98,4 @@ export interface Post {
   message: string;
   at: string;
 }
-export type AdminItem = { id: number; at: string; hidden: boolean } & ({ kind: 'post'; name: string; message: string } | { kind: 'drawing'; room: string; surface: Surface; strokes: number[][] });
+export type AdminItem = { id: number; at: string; hidden: boolean } & ({ kind: 'post'; name: string; message: string } | { kind: 'drawing'; room: string; surface: Surface; strokes: number[][]; widths?: number[][] });

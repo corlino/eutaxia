@@ -126,14 +126,19 @@ test('a line carries on round a corner, and is saved on both walls', async ({ pa
   await page.keyboard.press('e');
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
   const { width, height } = page.viewportSize()!;
-  const sent: { surface: string }[] = [];
-  page.on('request', (request) => request.method() === 'POST' && sent.push(request.postDataJSON() as { surface: string }));
+  const sent: { surface: string; strokes: number[][]; widths: number[][] }[] = [];
+  page.on('request', (request) => request.method() === 'POST' && sent.push(request.postDataJSON() as (typeof sent)[number]));
   await page.mouse.move(width * 0.3, height * 0.4);
   await page.mouse.down();
   await page.mouse.move(width * 0.7, height * 0.4, { steps: 3 });
   await page.mouse.up();
   await page.keyboard.press('e');
   await expect.poll(() => new Set(sent.map((each) => each.surface)).size).toBeGreaterThan(1);
+  // Every point has its width, and the line is as thick on one side of the corner as on the other.
+  for (const { strokes, widths } of sent) expect(widths.map((each) => each.length * 2)).toEqual(strokes.map((each) => each.length));
+  const corner = sent.map(({ strokes, widths }) => widths.flat()[strokes.flat().findIndex((n) => Math.abs(n) === 1200) / 2]!);
+  expect(corner[0]).toBeGreaterThan(20);
+  expect(Math.abs(corner[0]! - corner[1]!)).toBeLessThanOrEqual(1);
 });
 
 test('a crowded room still shows every drawing', async ({ page, request }, info) => {

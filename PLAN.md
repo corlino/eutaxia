@@ -129,7 +129,7 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 
 **Book:** slides out when aimed at, then cover, then pages. Generate the text in a Web Worker as soon as the cover opens, so page 1 is ready on the next click. Add a "go to page" control: reaching page 212 by clicking is not reasonable, and search results depend on it.
 
-**Scribing:** players can draw on inner walls, floors, balconies, bridges, ceilings, desks (the top and every side) and the bare stone of the outer walls. The front of each carved arch counts too, but not its underside. Bookcases, stairs, railings, columns, computers, timber and lanterns cannot be drawn on. Lines are 11 mm wide and carry on across edges and round corners; each surface's part is saved separately. Strokes are saved as points on a named surface, to the nearest 2 mm, not as images. They cannot change format after launch. Others' marks arrive within about 7 minutes: Vercel keeps each room for 5, and open games ask every 2.5. Each mark takes its colour from what it is on: dark brown on sandstone, pale stone on floors and ceilings, light brown on walnut. This replaces the soot and chalk of the art direction, and the colours can still change because they are not saved with drawings (`PENS` in `src/world/strokes.ts`).
+**Scribing:** players can draw on inner walls, floors, balconies, bridges, ceilings, desks (the top and every side) and the bare stone of the outer walls. The front of each carved arch counts too, but not its underside. Bookcases, stairs, railings, columns, computers, timber and lanterns cannot be drawn on. Lines are about 11 mm wide, from half to one and a half times that: a pen's pressure sets the width, or without one the speed, slow being thicker (`src/world/nib.ts`, after the method of perfect-freehand). Both ends taper. Widths are saved beside the points, and drawings from before this have none and stay even. Lines carry on across edges and round corners; each surface's part is saved separately. Strokes are saved as points on a named surface, to the nearest 2 mm, not as images. They cannot change format after launch. Others' marks arrive within about 7 minutes: Vercel keeps each room for 5, and open games ask every 2.5. Each mark takes its colour from what it is on: dark brown on sandstone, pale stone on floors and ceilings, light brown on walnut. This replaces the soot and chalk of the art direction, and the colours can still change because they are not saved with drawings (`PENS` in `src/world/strokes.ts`).
 
 Two gaps in the rules that I've filled:
 
@@ -140,7 +140,7 @@ Two gaps in the rules that I've filled:
 
 | Table | Holds |
 |---|---|
-| `drawings` | room key (`roomKey` in `src/engine/fingerprints.ts`), surface, strokes, created time, hidden flag |
+| `drawings` | room key (`roomKey` in `src/engine/fingerprints.ts`), surface, strokes, widths (empty for the first drawings), created time, hidden flag |
 | `posts` | name, message, created time, hidden flag |
 | `short_codes` | code, origin, steps, book, page |
 

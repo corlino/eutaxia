@@ -176,31 +176,46 @@ describe('surfaces for drawing', () => {
 describe('strokes', () => {
   it('keep their shape with far fewer points', () => {
     const line = Array.from({ length: 200 }, (_, i) => [i, 7]).flat();
-    expect(simplify(line)).toEqual([0, 7, 199, 7]);
+    expect(simplify(line).stroke).toEqual([0, 7, 199, 7]);
     const circle = Array.from({ length: 400 }, (_, i) => [Math.round(Math.cos(i / 63) * 100), Math.round(Math.sin(i / 63) * 100)]).flat();
-    const less = simplify(circle);
+    const less = simplify(circle).stroke;
     expect(less.length).toBeLessThan(circle.length / 4);
-    expect(simplify([3, 4])).toEqual([3, 4]);
+    expect(simplify([3, 4])).toEqual({ stroke: [3, 4] });
+    // A straight line that swells in the middle keeps the point that shows it.
+    expect(simplify([0, 0, 50, 0, 100, 0, 150, 0, 200, 0], [30, 45, 60, 45, 30])).toEqual({ stroke: [0, 0, 100, 0, 200, 0], widths: [30, 60, 30] });
+  });
+  it('without widths look exactly as they did before lines had any', () => {
+    const [plain, usual] = [noInk(), noInk()];
+    addInk(plain, 'wall-1', { strokes: [[0, 500, 40, 560]] });
+    addInk(usual, 'wall-1', { strokes: [[0, 500, 40, 560]], widths: [[55, 55]] });
+    plain.positions.forEach((n, i) => expect(usual.positions[i]).toBeCloseTo(n, 9));
   });
   it('split into parts the API accepts, losing nothing', () => {
     const long = Array.from({ length: 6001 }, (_, i) => [i % 2000, 1]).flat();
     const many = Array.from({ length: 450 }, () => [1, 2, 3, 4]);
-    const parts = inParts([long, ...many, [9, 9]]);
-    for (const strokes of parts) expect(drawingSchema.safeParse({ room: '0'.repeat(64), surface: 'floor', strokes }).success).toBe(true);
-    const all = parts.flat();
+    const parts = inParts({ strokes: [long, ...many, [9, 9]] });
+    for (const part of parts) expect(drawingSchema.safeParse({ room: '0'.repeat(64), surface: 'floor', ...part }).success).toBe(true);
+    const all = parts.flatMap(({ strokes }) => strokes);
     expect(all.at(-1)).toEqual([9, 9]);
     expect(all.filter((s) => s.length === 4)).toHaveLength(450);
     // Pieces of the long stroke overlap by one point so there is no gap.
     expect(all[1]!.slice(0, 2)).toEqual(all[0]!.slice(-2));
+    // Each point keeps its own width, wherever the cuts fall.
+    const widths = long.filter((_, i) => i % 2 === 0).map((u) => 10 + (u % 90));
+    const wide = inParts({ strokes: [long], widths: [widths] });
+    for (const part of wide) {
+      expect(drawingSchema.safeParse({ room: '0'.repeat(64), surface: 'floor', ...part }).success).toBe(true);
+      part.strokes.forEach((stroke, i) => expect(part.widths![i]).toEqual(stroke.filter((_, k) => k % 2 === 0).map((u) => 10 + (u % 90))));
+    }
     const ink = noInk();
-    addInk(ink, 'wall-2', [[0, 0, 100, 100]]);
+    addInk(ink, 'wall-2', { strokes: [[0, 0, 100, 100]] });
     expect(ink.positions.length).toBe(ink.normals.length);
     expect(ink.positions.length / 9).toBe(4 * 2 + 2);
   });
   it('face the player on every surface, so they catch the light', () => {
     for (const surface of SURFACES) {
       const ink = noInk();
-      addInk(ink, surface, [[0, 500, 40, 560, 90, 480]]);
+      addInk(ink, surface, { strokes: [[0, 500, 40, 560, 90, 480]], widths: [[20, 80, 30]] });
       const { positions: p, normals: n } = ink;
       for (let i = 0; i < p.length; i += 9) {
         const [a, b, c, d, e, f] = [3, 4, 5, 6, 7, 8].map((k) => p[i + k]! - p[i + (k % 3)]!) as [number, number, number, number, number, number];

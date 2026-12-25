@@ -4,7 +4,8 @@ import { BufferGeometry, Group, Mesh, Vector3 } from 'three';
 import type { Surface } from '../../server/shared.ts';
 import { facingOf, kindAfter, typeOf } from '../engine/rooms.ts';
 import { offset } from '../world/neighbourhood.ts';
-import { addInk, noInk, simplify, toUnits } from '../world/strokes.ts';
+import { bend, finish, liftNib, moveNib, pressNib, taper, type Nib, type Placed, type Press } from '../world/nib.ts';
+import { addInk, noInk, simplify, toUnits, type Lines } from '../world/strokes.ts';
 import { isWall, spotAt, type Spot } from '../world/surfaces.ts';
 import { trace, type Touch } from '../world/trace.ts';
 import { fillInk } from './Drawings.tsx';
@@ -18,12 +19,14 @@ import { currentRoom, useInterface, world } from './state.ts';
 /** Shortest distance between points while drawing, in units of 2 mm. */
 const SPARE = 3;
 
+type Mark = Pick<Placed, 'travelled' | 'width'>;
+
 /** What has been drawn in one room since the player started. A line can cross into the next. */
 interface Piece {
   mesh: Mesh<BufferGeometry>;
   isolated: boolean;
   name: Promise<string>;
-  strokes: Map<Surface, number[][]>;
+  lines: Map<Surface, Required<Lines>>;
   changed: boolean;
 }
 
@@ -61,8 +64,11 @@ export function Scribe() {
     const { origin, steps } = currentRoom();
     const { kind } = world.walker;
     const pieces = new Map<string, Piece>();
-    let current: { stroke: number[]; last: [number, number] } | null = null;
-    let before: Touch | null = null;
+    let current: { stroke: number[]; widths: number[]; last: [number, number]; mark: Mark } | null = null;
+    /** Where the line has got to, which follows a little behind the hand. */
+    let before: { touch: Touch; mark: Mark; nib: Nib } | null = null;
+    /** Every point since the mouse went down, across all surfaces, so the end can taper once it is known. */
+    let line: Placed[] = [];
     /** The finger or mouse that is drawing. Any others are ignored. */
     let pen: number | null = null;
 
@@ -79,7 +85,7 @@ export function Scribe() {
       mesh.rotation.y = facingOf(there) === '+' ? 0 : Math.PI;
       const name = nameOf(room);
       name.catch(() => {}); // reported when saving
-      const piece = { mesh, isolated: typeOf(there) === 'isolated', name, strokes: new Map(), changed: true };
+      const piece = { mesh, isolated: typeOf(there) === 'isolated', name, lines: new Map(), changed: true };
       pieces.set(id, piece);
       fresh.add(mesh);
       return piece;
@@ -88,67 +94,106 @@ export function Scribe() {
     const pick = (x: number, y: number) => {
       return spotAt(world.walker, camera.position, rayAt(camera, canvas, x, y), true);
     };
+    const add = (u: number, v: number) => {
+      const { stroke, widths, mark } = current!;
+      line.push({ ...mark, widths, index: widths.length });
+      widths.push(Math.round(mark.width * taper(mark.travelled)));
+      stroke.push(u, v);
+    };
     const lift = () => {
       // Lines end exactly where the mouse left the surface.
       if (current) {
         const { stroke, last } = current;
-        if (stroke.at(-2) !== last[0] || stroke.at(-1) !== last[1]) stroke.push(...last);
+        if (stroke.at(-2) !== last[0] || stroke.at(-1) !== last[1]) add(...last);
       }
       current = null;
     };
-    const join = (spot: Spot) => {
+    const join = (spot: Spot, mark: Mark) => {
       const at: [number, number] = [toUnits(spot.u), toUnits(spot.v)];
       const piece = pieceFor(spot);
       piece.changed = true;
       if (!current) {
-        const stroke = [...at];
-        const list = piece.strokes.get(spot.surface);
-        if (list) list.push(stroke);
-        else piece.strokes.set(spot.surface, [stroke]);
-        current = { stroke, last: at };
+        let lines = piece.lines.get(spot.surface);
+        if (!lines) piece.lines.set(spot.surface, lines = { strokes: [], widths: [] });
+        current = { stroke: [], widths: [], last: at, mark };
+        lines.strokes.push(current.stroke);
+        lines.widths.push(current.widths);
+        add(...at);
         return;
       }
       const { stroke } = current;
       current.last = at;
-      if (Math.hypot(at[0] - stroke.at(-2)!, at[1] - stroke.at(-1)!) >= SPARE) stroke.push(...at);
+      current.mark = mark;
+      if (Math.hypot(at[0] - stroke.at(-2)!, at[1] - stroke.at(-1)!) >= SPARE) add(...at);
+    };
+    /** Carries the line on toward where the nib is now, or all the way there at the end. */
+    const follow = (nib: Nib, end = false) => {
+      const { nib: old, mark: start } = before!;
+      const goal = end ? nib : { x: (old.x + nib.x) / 2, y: (old.y + nib.y) / 2 };
+      const width = end ? nib.width : (old.width + nib.width) / 2;
+      const way = bend(before!.touch, old, goal);
+      way.forEach(({ x, y }, i) => {
+        const { touch: from, mark: past } = before!;
+        const to: Touch = { x, y, spot: pick(x, y) };
+        const length = Math.hypot(x - from.x, y - from.y);
+        const mark = { travelled: past.travelled + length, width: start.width + (width - start.width) * ((i + 1) / way.length) };
+        trace(from, to, pick, (spot, at) => {
+          const share = length ? Math.hypot(at.x - from.x, at.y - from.y) / length : 1;
+          join(spot, { travelled: past.travelled + length * share, width: past.width + (mark.width - past.width) * share });
+        }, lift);
+        before = { touch: to, mark, nib: old };
+      });
+      before!.nib = nib;
+      return { spot: before!.touch.spot, length: before!.mark.travelled - start.travelled };
     };
     const redraw = () => {
       for (const piece of pieces.values()) {
         if (!piece.changed) continue;
         piece.changed = false;
         const ink = noInk();
-        for (const [surface, strokes] of piece.strokes) addInk(ink, surface, strokes, piece.isolated);
+        for (const [surface, lines] of piece.lines) addInk(ink, surface, lines, piece.isolated);
         piece.mesh.geometry.dispose();
         piece.mesh.geometry = new BufferGeometry();
         fillInk(piece.mesh.geometry, ink);
       }
     };
 
+    /** Only a real pen's pressure means anything: a mouse always says a half. */
+    const pressOf = (event: PointerEvent): Press => ({
+      x: event.clientX, y: event.clientY, time: event.timeStamp, pressure: event.pointerType === 'pen' && event.pressure > 0 ? event.pressure : undefined,
+    });
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || pen !== null) return;
       pen = event.pointerId;
       canvas.setPointerCapture(event.pointerId);
-      const { clientX: x, clientY: y } = event;
-      before = { x, y, spot: pick(x, y) };
-      if (before.spot) join(before.spot);
+      const nib = pressNib(pressOf(event));
+      const spot = pick(nib.x, nib.y);
+      const mark = { travelled: 0, width: nib.width };
+      before = { touch: { x: nib.x, y: nib.y, spot }, mark, nib };
+      line = [];
+      if (spot) join(spot, mark);
       redraw();
     };
     const move = (event: PointerEvent) => {
       if (!before || event.pointerId !== pen || !(event.buttons & 1)) return;
       const between = event.getCoalescedEvents?.() ?? [];
-      for (const { clientX: x, clientY: y } of between.length ? between : [event]) {
-        const next: Touch = { x, y, spot: pick(x, y) };
-        if (next.spot) scratch(Math.hypot(x - before.x, y - before.y) * (between.length || 1), isWall(next.spot.surface));
-        trace(before, next, pick, join, lift);
-        before = next;
+      for (const each of between.length ? between : [event]) {
+        const { spot, length } = follow(moveNib(before.nib, pressOf(each)));
+        if (spot) scratch(length * (between.length || 1), isWall(spot.surface));
       }
       redraw();
     };
     const up = (event?: PointerEvent) => {
       if (event && event.pointerId !== pen) return;
+      if (before) follow(liftNib(before.nib), true);
       lift();
+      if (before) finish(line, before.mark.travelled);
+      line = [];
       before = null;
       pen = null;
+      // The end has tapered.
+      for (const piece of pieces.values()) piece.changed = true;
+      redraw();
     };
 
     let saved = false;
@@ -156,13 +201,16 @@ export function Scribe() {
       if (saved) return;
       saved = true;
       up();
-      for (const { mesh, name, strokes } of pieces.values()) {
+      for (const { mesh, name, lines } of pieces.values()) {
         const remove = () => {
           fresh.remove(mesh);
           mesh.geometry.dispose();
         };
         void name.then((room) => {
-          for (const [surface, list] of strokes) addMine(room, surface, list.map(simplify));
+          for (const [surface, { strokes, widths }] of lines) {
+            const less = strokes.map((stroke, i) => simplify(stroke, widths[i]!));
+            addMine(room, surface, { strokes: less.map(({ stroke }) => stroke), widths: less.map((each) => each.widths!) });
+          }
           remove();
         }, (error) => {
           console.error(error);

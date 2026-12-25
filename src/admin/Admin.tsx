@@ -110,7 +110,12 @@ function Sketch({ item }: { item: Extract<AdminItem, { kind: 'drawing' }> }) {
   const box = [left, top, Math.max(...us) + 20 - left, Math.max(...vs) + 20 - top];
   return (
     <svg strokeWidth={LINE} viewBox={box.join(' ')} role="img" aria-label="Drawing">
-      {flat.map((stroke, i) => <polyline key={i} points={stroke.length === 2 ? [...stroke, ...stroke].join(' ') : stroke.join(' ')} />)}
+      {flat.map((stroke, i) => {
+        const widths = item.widths?.[i];
+        if (!widths) return <polyline key={i} points={stroke.length === 2 ? [...stroke, ...stroke].join(' ') : stroke.join(' ')} />;
+        const at = (k: number) => stroke.slice(k * 2, k * 2 + 2).join(' ');
+        return widths.map((width, k) => (k > 0 || widths.length === 1) && <path key={`${i} ${k}`} strokeWidth={(width + widths[Math.max(0, k - 1)]!) / 20} d={`M${at(Math.max(0, k - 1))}L${at(k)}`} />);
+      })}
     </svg>
   );
 }

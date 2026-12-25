@@ -32,6 +32,17 @@ describe('drawings', () => {
     const later = await (await send(`/rooms/${room(1)}/drawings?after=${drawings[0].id}`)).json();
     expect(later.drawings).toEqual([drawings[1]]);
   });
+  it('keep a width for each point, and do without in older drawings', async () => {
+    await send('/drawings', { ...mark(7), widths: [[30, 80]] });
+    await send('/drawings', mark(7));
+    const { drawings } = await (await send(`/rooms/${room(7)}/drawings`)).json();
+    expect(drawings[0].widths).toEqual([[30, 80]]);
+    expect(drawings[1]).not.toHaveProperty('widths');
+    expect((await (await send(`/drawings?rooms=${room(7)}`)).json()).drawings[0].widths).toEqual([[30, 80]]);
+    for (const widths of [[], [[30]], [[30, 80, 30]], [[30, 80], [30]], [[30, 101]], [[9, 30]], [[30.5, 30]]]) {
+      expect((await send('/drawings', { ...mark(8), widths })).status).toBe(400);
+    }
+  });
   it('refuse anything malformed or oversized', async () => {
     const long = Array.from({ length: LIMITS.points + 1 }, () => [1, 1]);
     for (const bad of [
