@@ -136,7 +136,7 @@ test('a line carries on round a corner, and is saved on both walls', async ({ pa
   await expect.poll(() => new Set(sent.map((each) => each.surface)).size).toBeGreaterThan(1);
   // Every point has its width, and the line is as thick on one side of the corner as on the other.
   for (const { strokes, widths } of sent) expect(widths.map((each) => each.length * 2)).toEqual(strokes.map((each) => each.length));
-  const corner = sent.map(({ strokes, widths }) => widths.flat()[strokes.flat().findIndex((n) => Math.abs(n) === 1200) / 2]!);
+  const corner = sent.map(({ strokes, widths }) => widths.flat()[strokes.flat().findIndex((n, i) => i % 2 === 0 && Math.abs(n) > 1195) / 2]!); // the corner is at 1200
   expect(corner[0]).toBeGreaterThan(20);
   expect(Math.abs(corner[0]! - corner[1]!)).toBeLessThanOrEqual(1);
 });

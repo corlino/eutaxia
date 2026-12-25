@@ -13,7 +13,8 @@ import {
 export const BODY_RADIUS = 0.25;
 export const BODY_HEIGHT = 1.75;
 export const EYE_HEIGHT = 1.6;
-export const WALK_SPEED = 3;
+/** Metres a second. */
+export const WALK_SPEED = 3.6;
 const JUMP_SPEED = 2.8; // rises 0.4 m, well short of a 1.15 m railing
 const GRAVITY = 9.8;
 const LONGEST_STEP = 0.08;

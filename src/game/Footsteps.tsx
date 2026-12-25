@@ -5,7 +5,7 @@ import { signOf } from '../world/walk.ts';
 import { footstep, slideBook, surroundings } from './sound.ts';
 import { world } from './state.ts';
 
-const STRIDE = 0.82;
+const STRIDE = 0.98;
 const ANGLES = [0, 60, 120, 180, 240, 300];
 
 /** Turns movement into sound. */

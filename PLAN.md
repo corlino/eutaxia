@@ -93,13 +93,13 @@ The game tracks origin and steps for the whole session. Short addresses copy as 
 
 ### Controls
 
-WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen. Walking speed is about 3 m/s. 
+WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen. Walking speed is about 3.6 m/s. 
 
 **On a phone or tablet:** a see-through joystick at the bottom left walks, faster the further it is pushed. Dragging anywhere else looks around, tapping a book or computer opens it, and round buttons at the bottom right are Draw and Menu. There is no jump. These appear for anyone using a finger (`src/game/Touch.tsx`). A tall screen gets a taller view so it is not like looking through a slot, books can be zoomed, and phones start with less distant detail. Added to a home screen, the library opens without the browser around it (`public/manifest.webmanifest` and the tags in `index.html`).
 
 ### Fast travel
 
-**Nearby places are reached directly** (changed after a playtest, 24 December 2026). If walking there at speed takes about 12 seconds or less, the player takes the quickest real route, with no fade and no random turns: `direct` in `src/world/route.ts`. That covers about 4 floors up or down, or a few rooms across. Flat ground is taken at 6 times walking pace and stairs at 2 times, and the view never turns faster than 230 degrees a second, because the full 10 times pace spins the view on stairs.
+**Nearby places are reached directly** (changed after a playtest, 24 December 2026). If walking there at speed takes about 12 seconds or less, the player takes the quickest real route, with no fade and no random turns: `direct` in `src/world/route.ts`. That covers about 4 floors up or down, or a few rooms across. Flat ground is taken at 5 times walking pace and stairs at 1.7 times, and the view never turns faster than 230 degrees a second, because full speed (30 m/s) spins the view on stairs.
 
 **Everywhere else**, follow the six steps in the rules. Both halves follow planned routes along real floors, bridges and stairs (`src/world/route.ts`). The arrival route is worked out backward from the book, so it always ends in exactly the right place. Prepare the destination during the fade. Add a **reduced motion** setting that uses only the fade, since 10× speed with no control will make some people sick.
 

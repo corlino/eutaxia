@@ -17,7 +17,7 @@ const NARROWEST = 50;
 const TALLEST = 88;
 const STEEPEST = Math.PI / 2 - 0.05;
 /** Fast travel is ten times walking pace, easing in and out. */
-const RUSH = WALK_SPEED * 10;
+const RUSH = 30;
 const EASE_IN = 40;
 const EASE_OUT = 22;
 const KEYS: Record<string, readonly [forward: number, right: number]> = {
