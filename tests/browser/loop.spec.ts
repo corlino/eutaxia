@@ -107,6 +107,7 @@ test('the computer takes about two seconds to start, and only the forum needs a 
   await expect(page.getByTestId('readout')).toContainText('aim: computer');
   await clickView(page);
   await expect(page.getByRole('progressbar', { name: 'Starting' })).toBeVisible();
+  expect(await page.getByRole('img', { name: 'Eutaxia' }).evaluate((logo: HTMLImageElement) => logo.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Search' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Search' })).toBeVisible({ timeout: 3500 });
   await expect(page.getByRole('progressbar')).toHaveCount(0);

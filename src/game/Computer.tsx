@@ -7,6 +7,7 @@ import { About } from './About.tsx';
 import { ApiError } from './api.ts';
 import { loadCode, readCode } from './codes.ts';
 import { Copy } from './Copy.tsx';
+import logo from './logo/name.svg?inline';
 import { PageView, type Mark } from './PageView.tsx';
 import { computerReady, pressKey, startComputer } from './sound.ts';
 import { travelTo } from './travel.ts';
@@ -46,7 +47,7 @@ export function Computer({ room, close }: { room: Location; close: () => void })
 
   return (
     <div className="over" role="dialog" aria-label="Computer" onKeyDown={(event) => !event.repeat && pressKey()} onPointerDown={pressKey}>
-      <div className="computer">
+      <div className={ready && app === null ? 'computer home' : 'computer'}>
         {ready && (
           <header>
             <span className="where">
@@ -57,8 +58,11 @@ export function Computer({ room, close }: { room: Location; close: () => void })
           </header>
         )}
         {!ready ? (
-          <div className="starting" role="progressbar" aria-label="Starting">
-            <div style={{ animationDuration: `${START_SECONDS}s` }} />
+          <div className="boot">
+            <img src={logo} alt="Eutaxia" />
+            <div className="starting" role="progressbar" aria-label="Starting">
+              <div style={{ animationDuration: `${START_SECONDS}s` }} />
+            </div>
           </div>
         ) : app === null ? (
           <nav className="desktop">

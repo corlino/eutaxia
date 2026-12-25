@@ -91,8 +91,11 @@ test('a phone can tap a computer away from the middle, and nothing runs off the 
 test('it can be added to a home screen', async ({ page, request }) => {
   await page.goto('/');
   await expect(page.getByText('Add to Home Screen')).toBeVisible();
-  const manifest = (await (await request.get((await page.locator('link[rel=manifest]').getAttribute('href'))!)).json()) as { display: string; icons: { src: string }[] };
+  const manifest = (await (await request.get((await page.locator('link[rel=manifest]').getAttribute('href'))!)).json()) as { display: string; short_name: string; icons: { src: string }[] };
   expect(manifest.display).toBe('standalone');
+  expect(manifest.short_name).toBe('Eutaxia');
+  await expect(page).toHaveTitle('Eutaxia');
+  await expect(page.locator('meta[name=apple-mobile-web-app-title]')).toHaveAttribute('content', 'Eutaxia');
   const pictures = [...manifest.icons.map(({ src }) => src), (await page.locator('link[rel=apple-touch-icon]').getAttribute('href'))!];
   for (const src of pictures) expect((await request.get(src)).headers()['content-type']).toBe('image/png');
 });

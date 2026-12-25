@@ -41,22 +41,26 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .computer h2 { font-size: 22px; }
 .computer h3 { font-size: 17px; }
 .computer button { background: none; border: 1px solid #aebf5e; padding: 7px 14px; }
-.computer button:hover:not(:disabled), .computer button:focus-visible { background: #aebf5e; color: #1f1814; }
+.game:not(.touch) .computer button:hover:not(:disabled), .computer button:focus-visible { background: #aebf5e; color: #1f1814; }
 .computer input:not([type='radio']) { background: #14100d; border: 1px solid #aebf5e; padding: 8px 10px; box-sizing: border-box; }
 .computer input::placeholder { color: #7f8b48; }
 .computer header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid #aebf5e; font-size: 15px; }
 .computer .where { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.starting { width: 280px; height: 16px; margin: 0 auto; position: relative; top: calc(50% - 8px); border: 1px solid #aebf5e; padding: 3px; box-sizing: border-box; }
+.computer.home { background: #1f1814 url('./logo/icon.svg?inline') no-repeat center 65% / min(70%, 460px); }
+.boot { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+.boot img { min-height: 0; width: 280px; max-width: 80%; object-fit: contain; }
+.starting { width: 280px; max-width: 100%; height: 16px; flex: none; border: 1px solid #aebf5e; padding: 3px; box-sizing: border-box; }
 .starting div { height: 100%; background: #aebf5e; transform-origin: left; animation: fill linear both; }
 @keyframes fill { from { transform: scaleX(0); } }
 .login { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 80px; }
 .login input { display: block; width: 260px; }
-.desktop { display: flex; flex-wrap: wrap; gap: 24px; }
+/* Pulled left by the buttons' own padding, so the first label lines up with the text above. */
+.desktop { display: flex; flex-wrap: wrap; gap: 24px; margin-left: -14px; }
 .about { max-width: 640px; }
 .about h3 { margin: 22px 0 0; }
 .about p, .about ul { margin: 8px 0 0; }
 .about ul { padding-left: 1.4em; }
-.computer .desktop button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 120px; padding: 18px 0; border-color: transparent; }
+.computer .desktop button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 13px; border-color: transparent; }
 .heading .who { margin-left: auto; overflow-wrap: anywhere; }
 .heading { display: flex; gap: 14px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .search fieldset { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 22px; }
@@ -108,8 +112,10 @@ body { overflow: hidden; }
 @media (max-width: 600px), (max-height: 500px) {
   .computer { padding: 14px; border-width: 7px; }
   .computer header { padding-bottom: 10px; margin-bottom: 14px; }
-  .desktop { gap: 8px; justify-content: center; }
-  .computer .desktop button { width: 96px; }
+  .desktop { gap: 8px; }
   .login { padding-top: 24px; }
   .sheet { padding: 0 1.5vw; }
+}
+@media (max-height: 500px) {
+  .computer.home { background-position: center bottom 10px; background-size: auto 40%; }
 }

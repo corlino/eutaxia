@@ -125,7 +125,7 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 
 ## 6. Computers, books and scribing
 
-**Computer:** a loading bar fills for 2 seconds, then the desktop opens with Search, Forum and About, which explains the library and its controls (`src/game/About.tsx`). "You are here" is always visible, with a copy button: long addresses are shortened on screen, so they are copied as a code. Only the forum asks for a login name. Three search fields: text, title, and address or code. Lowercase input is converted to capitals. Phrases are limited to one page (3,200 characters). Long addresses show their first and last digits.
+**Computer:** a loading bar fills for 2 seconds under the Eutaxia logo (`src/game/logo/`), then the desktop opens with Search, Forum and About, which explains the library and its controls (`src/game/About.tsx`). "You are here" is always visible, with a copy button: long addresses are shortened on screen, so they are copied as a code. Only the forum asks for a login name. Three search fields: text, title, and address or code. Lowercase input is converted to capitals. Phrases are limited to one page (3,200 characters). Long addresses show their first and last digits.
 
 **Book:** slides out when aimed at, then cover, then pages. Generate the text in a Web Worker as soon as the cover opens, so page 1 is ready on the next click. Add a "go to page" control: reaching page 212 by clicking is not reasonable, and search results depend on it.
 
