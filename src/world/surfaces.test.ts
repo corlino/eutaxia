@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { drawingSchema, LIMITS, SURFACES } from '../../server/shared.ts';
+import { generator } from '../engine/random.ts';
+import { facingOf, kindAfter, typeOf, type RoomKind } from '../engine/rooms.ts';
+import { offset } from './neighbourhood.ts';
+import { at, BALCONY, CASING, DOOR_HALF, LANTERN, SPACING, STAIR_IN, WALL_IN, WALL_OUT } from './plan.ts';
+import { addInk, inParts, noInk, simplify, toUnits } from './strokes.ts';
+import { normalOf, onSurface, spotAt } from './surfaces.ts';
+import { trace } from './trace.ts';
+import { EYE_HEIGHT, groundUnder, newWalker, walk, type Walker } from './walk.ts';
+
+const kinds: RoomKind[] = [0, 1, 2].flatMap((remainder) => [{ remainder, odd: false }, { remainder, odd: true }]);
+const PLUS: RoomKind = { remainder: 1, odd: false };
+const ISOLATED: RoomKind = { remainder: 0, odd: false };
+/** Looks from a place given in the room's own directions toward another. */
+function see(kind: RoomKind, from: readonly [number, number], to: readonly [number, number, number], eye = EYE_HEIGHT) {
+  const s = facingOf(kind) === '+' ? 1 : -1;
+  const w: Walker = { ...newWalker(kind), x: from[0] * s, z: from[1] * s };
+  const d = [to[0] * s - w.x, to[1] - eye, to[2] * s - w.z] as const;
+  const l = Math.hypot(...d);
+  return spotAt(w, { x: w.x, y: eye, z: w.z }, { x: d[0] / l, y: d[1] / l, z: d[2] / l });
+}
+const flat = (p: readonly [number, number], y: number) => [p[0], y, p[1]] as const;
+
+describe('surfaces for drawing', () => {
+  it('are walls, floors, ceilings, balconies and desks', () => {
+    expect(see(PLUS, at(0, 2.5, 1.8), flat(at(0, WALL_IN, 1.8), 1.5))).toMatchObject({ surface: 'wall-0', v: 1.5 });
+    expect(see(PLUS, [0, 0], [0.5, 0, 0.5])).toMatchObject({ surface: 'floor', u: 0.5, v: 0.5 });
+    expect(see(PLUS, [1.6, 0], [2, 4.2, 0.5])?.surface).toBe('ceiling');
+    expect(see(PLUS, at(60, 5.8, 0), flat(at(60, 5.9, 1), 0))?.surface).toBe('floor');
+    expect(see(PLUS, at(60, 5.8, 0), flat(at(60, 5.9, 1), 4.2))?.surface).toBe('ceiling');
+    expect(see(ISOLATED, [0, 1], [0.6, 0.75, 0.2])?.surface).toBe('desk');
+  });
+  it('include the bare stone outside, but not bookcases, frames or columns', () => {
+    const outside = (angle: number, along: number, y: number) => see(PLUS, at(angle, 6, along), flat(at(angle, WALL_OUT, along), y))?.surface;
+    expect(outside(0, 1.8, 1.5)).toBe('outer-0');
+    expect(outside(60, 1.8, 1.5)).toBe('outer-1');
+    expect(outside(60, 0, 2.8)).toBe('outer-1'); // above a bookcase
+    expect(outside(0, 0, 2.8)).toBe('outer-0'); // above a doorway
+    for (const y of [0.3, 1.5, 2.2]) expect(outside(60, 1.2, y)).toBeUndefined();
+    for (const angle of [0, 60]) expect(outside(angle, 1.4, 1.5)).toBeUndefined();
+    expect(outside(60, 0, 3.6)).toBeUndefined();
+    expect(outside(60, 2.5, 1.5)).toBeUndefined();
+    expect(outside(0, 0, 3.1)).toBeUndefined(); // the star
+    expect(outside(60, 1.7, 4)).toBeUndefined(); // the bands and brackets
+  });
+  it('are not lanterns, or what stands right behind them', () => {
+    const lamp = at(60, LANTERN.out, LANTERN.along);
+    expect(see(PLUS, at(60, 6, LANTERN.along), flat(lamp, 2.5))).toBeNull();
+    expect(see(PLUS, [0, 1.6], [0, 2.9, 0])).toBeNull();
+  });
+  it('a stroke round a corner reaches the edge on both sides, and one past a doorway leaves a gap', () => {
+    const w = { ...newWalker(PLUS), x: 0, z: 0 };
+    const line = (a: readonly [number, number], b: readonly [number, number], y: number) => {
+      // Treats metres along the straight line from a to b as pixels.
+      const pick = (x: number) => {
+        const t = x / 400;
+        const d = [a[0] + (b[0] - a[0]) * t, y - EYE_HEIGHT, a[1] + (b[1] - a[1]) * t] as const;
+        const l = Math.hypot(...d);
+        return spotAt(w, { x: 0, y: EYE_HEIGHT, z: 0 }, { x: d[0] / l, y: d[1] / l, z: d[2] / l }, true);
+      };
+      const pieces: { surface: string; u: number }[][] = [[]];
+      const first = { x: 0, y: 0, spot: pick(0) };
+      if (first.spot) pieces.at(-1)!.push(first.spot);
+      trace(first, { x: 400, y: 0, spot: pick(400) }, pick, (spot) => pieces.at(-1)!.push(spot), () => pieces.push([]));
+      return pieces.filter((piece) => piece.length);
+    };
+    const corner = line(at(0, WALL_IN, 1.8), at(60, WALL_IN, -1.8), 0.9);
+    const onWalls = corner.filter((piece) => piece[0]!.surface.startsWith('wall'));
+    expect(onWalls.map((piece) => piece[0]!.surface)).toEqual(['wall-0', 'wall-1']);
+    expect(onWalls[0]!.at(-1)!.u).toBeCloseTo(2.4, 1);
+    expect(onWalls[1]![0]!.u).toBeCloseTo(-2.4, 1);
+    const door = line(at(0, WALL_IN, -1.6), at(0, WALL_IN, 1.6), 1.6).filter((piece) => piece[0]!.surface === 'wall-0');
+    expect(door).toHaveLength(2);
+    expect(door[0]!.at(-1)!.u).toBeCloseTo(-DOOR_HALF - CASING.width, 1);
+    expect(door[1]![0]!.u).toBeCloseTo(DOOR_HALF + CASING.width, 1);
+  });
+  it('are not bookcases, outer frames, stairwells, stairs, the computer, or anything through a wall or out of reach', () => {
+    expect(see(PLUS, at(60, 5.6, 0), flat(at(60, WALL_OUT, 0), 1.5))).toBeNull();
+    expect(see(PLUS, at(60, 2.7, 0), flat(at(60, (STAIR_IN + WALL_IN) / 2, 1), 0))).toBeNull();
+    expect(see(ISOLATED, [0, 1], [0, 0.9, 0])).toBeNull();
+    // A desk leg, and the front edge of the desk.
+    expect(see(ISOLATED, [0.75, 1.4], [0.75, 0.3, 0.4])).toBeNull();
+    expect(see(ISOLATED, [0.4, 1.4], [0.4, 0.72, 0.4])).toBeNull();
+    expect(see(PLUS, at(60, 2.7, 0), flat(at(60, 5.2, 0), 0))).toBeNull();
+    expect(see(PLUS, [0, 0], flat(at(0, WALL_IN, 1.8), 1.5))).toBeNull();
+  });
+  it('a bridge is the same place from both ends', () => {
+    for (const kind of kinds.filter((k) => typeOf(k) === 'bridged')) for (const [door, angle] of [0, 240, 120].entries()) {
+      const mine = see(kind, at(angle, SPACING / 2 - 0.2, 0), flat(at(angle, SPACING / 2 + 0.8, 0.5), 0))!;
+      const s = facingOf(kind) === '+' ? 1 : -1;
+      expect(mine.surface).toBe(`bridge-${door}`);
+      expect(facingOf(kindAfter(kind, 0, mine.room.q, mine.room.r))).toBe('+');
+      const centre = offset(0, mine.room.q, mine.room.r);
+      const [x, , z] = onSurface(mine.surface, mine.u, mine.v);
+      const [wx, wz] = at(angle, SPACING / 2 + 0.8, 0.5);
+      expect([centre.x + x, centre.z + z].map((n) => n.toFixed(6))).toEqual([wx * s, wz * s].map((n) => n.toFixed(6)));
+    }
+  });
+  it('marks land exactly where a wandering player points, facing them', () => {
+    const next = generator([5, 5, 5, 5]);
+    const r = () => next() / 4294967296;
+    const seen = new Set<string>();
+    for (const kind of kinds) {
+      const w = newWalker(kind);
+      let heading = 0;
+      for (let i = 0; i < 6000; i++) {
+        if (i % 60 === 0) heading = r() * 7;
+        walk(w, Math.cos(heading) * 0.06, Math.sin(heading) * 0.06, 1 / 60);
+        const eye = { x: w.x, y: groundUnder(w) + EYE_HEIGHT, z: w.z };
+        const turn = r() * 7;
+        const tilt = (r() - 0.5) * 3;
+        const look = { x: Math.cos(turn) * Math.cos(tilt), y: Math.sin(tilt), z: Math.sin(turn) * Math.cos(tilt) };
+        const spot = spotAt(w, eye, look);
+        if (!spot) continue;
+        seen.add(spot.surface);
+        const there = kindAfter(w.kind, spot.room.floor, spot.room.q, spot.room.r);
+        const s = facingOf(there) === '+' ? 1 : -1;
+        const c = offset(spot.room.floor, spot.room.q, spot.room.r);
+        const [x, y, z] = onSurface(spot.surface, spot.u, spot.v);
+        const to = [c.x + x * s - eye.x, c.y + y - eye.y, c.z + z * s - eye.z] as const;
+        const distance = Math.hypot(...to);
+        const off = Math.hypot(to[0] / distance - look.x, to[1] / distance - look.y, to[2] / distance - look.z);
+        // Marks float 4 mm off the surface, so very slanting views may differ by that much.
+        if (off * distance > 0.006) throw new Error(`${spot.surface} is off by ${off * distance}: ${JSON.stringify({ w, look, spot })}`);
+        const n = normalOf(spot.surface);
+        expect(n[0] * s * look.x + n[1] * look.y + n[2] * s * look.z).toBeLessThan(0);
+      }
+    }
+    expect([...seen].sort()).toEqual(['bridge-0', 'bridge-1', 'bridge-2', 'ceiling', 'desk', 'floor', 'outer-0', 'outer-1', 'outer-2', 'outer-3', 'outer-4', 'outer-5', 'wall-0', 'wall-1', 'wall-2', 'wall-3', 'wall-4', 'wall-5']);
+    // The far end of a bridge is the furthest place anyone can draw.
+    expect(toUnits(SPACING - BALCONY)).toBeLessThan(LIMITS.furthest);
+  });
+});
+
+describe('strokes', () => {
+  it('keep their shape with far fewer points', () => {
+    const line = Array.from({ length: 200 }, (_, i) => [i, 7]).flat();
+    expect(simplify(line)).toEqual([0, 7, 199, 7]);
+    const circle = Array.from({ length: 400 }, (_, i) => [Math.round(Math.cos(i / 63) * 100), Math.round(Math.sin(i / 63) * 100)]).flat();
+    const less = simplify(circle);
+    expect(less.length).toBeLessThan(circle.length / 4);
+    expect(simplify([3, 4])).toEqual([3, 4]);
+  });
+  it('split into parts the API accepts, losing nothing', () => {
+    const long = Array.from({ length: 6001 }, (_, i) => [i % 2000, 1]).flat();
+    const many = Array.from({ length: 450 }, () => [1, 2, 3, 4]);
+    const parts = inParts([long, ...many, [9, 9]]);
+    for (const strokes of parts) expect(drawingSchema.safeParse({ room: '0'.repeat(64), surface: 'floor', strokes }).success).toBe(true);
+    const all = parts.flat();
+    expect(all.at(-1)).toEqual([9, 9]);
+    expect(all.filter((s) => s.length === 4)).toHaveLength(450);
+    // Pieces of the long stroke overlap by one point so there is no gap.
+    expect(all[1]!.slice(0, 2)).toEqual(all[0]!.slice(-2));
+    const ink = noInk();
+    addInk(ink, 'wall-2', [[0, 0, 100, 100]]);
+    expect(ink.positions.length).toBe(ink.normals.length);
+    expect(ink.positions.length / 9).toBe(4 * 2 + 2);
+  });
+  it('face the player on every surface, so they catch the light', () => {
+    for (const surface of SURFACES) {
+      const ink = noInk();
+      addInk(ink, surface, [[0, 500, 40, 560, 90, 480]]);
+      const { positions: p, normals: n } = ink;
+      for (let i = 0; i < p.length; i += 9) {
+        const [a, b, c, d, e, f] = [3, 4, 5, 6, 7, 8].map((k) => p[i + k]! - p[i + (k % 3)]!) as [number, number, number, number, number, number];
+        expect((b * f - c * e) * n[i]! + (c * d - a * f) * n[i + 1]! + (a * e - b * d) * n[i + 2]!).toBeGreaterThan(0);
+      }
+    }
+  });
+});

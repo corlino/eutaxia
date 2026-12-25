@@ -1,0 +1,229 @@
+import type { Surface } from '../../server/shared.ts';
+import { DOORWAYS, typeOf } from '../engine/rooms.ts';
+import {
+  against, ARCH, archTop, at, BALCONY, BRACKETS, CASE, CASING, CEILING, CEILING_BEAM, COLUMN_DISTANCE, COLUMN_RADIUS, COMPUTER, CORE, CORNICE, DESK, DOOR_ANGLES, DOOR_HALF,
+  DOOR_HEIGHT, DRUMS, FRAME_DEPTH, GATEWAY_HALF, halfSide, KEYS, LANDING_TO, LANTERN, LEG, RISER, SPACING, STAIR_END, STAIR_IN, STAR, stepAt, STEPS, STOREY, TREAD_THICKNESS,
+  WALL_ANGLES, WALL_IN, WALL_OUT,
+} from './plan.ts';
+import { signOf, type Walker } from './walk.ts';
+
+/**
+ * Where players can draw: walls, floors (with balconies and bridges), ceilings and desks. Outside,
+ * only the bare stone counts, not the bookcases, the carved frames or the lanterns.
+ * A place on a surface is two numbers in metres, `u` and `v`:
+ *   walls    along the wall, height
+ *   bridges  distance from the centre of the "+" room that owns it, sideways
+ *   others   x, z
+ */
+type Vec = { x: number; y: number; z: number };
+
+export interface Spot {
+  surface: Surface;
+  /** The room that owns the surface, counted from the one the player is in. */
+  room: { floor: number; q: number; r: number };
+  u: number;
+  v: number;
+}
+
+const ANGLES = [0, 60, 120, 180, 240, 300] as const;
+const REACH = 2.9;
+const CEILING_REACH = 3.6;
+/** Once drawing, a line may run further than a player can start one, such as along the next wall. */
+const DRAWING_REACH = 5;
+/** How far marks float above a surface, so the two never flicker together. */
+const LIFT = 0.004;
+
+/** Sandstone, inside or out. Everything else is grey stone or walnut. */
+export const isWall = (surface: Surface) => surface.startsWith('wall') || surface.startsWith('outer');
+
+/** Position and facing of a place on a surface, in the owning room's own directions. */
+export function onSurface(surface: Surface, u: number, v: number): [x: number, y: number, z: number] {
+  if (surface === 'floor') return [u, LIFT, v];
+  if (surface === 'ceiling') return [u, CEILING - LIFT, v];
+  if (surface === 'desk') return [u, DESK.height + LIFT, v];
+  const index = Number(surface.slice(-1));
+  if (surface.startsWith('bridge')) {
+    const [x, z] = at(DOOR_ANGLES[index]!, u, v);
+    return [x, LIFT, z];
+  }
+  const [x, z] = at(ANGLES[index]!, surface.startsWith('outer') ? WALL_OUT + LIFT : WALL_IN - LIFT, u);
+  return [x, v, z];
+}
+
+export function normalOf(surface: Surface): [x: number, y: number, z: number] {
+  if (surface === 'ceiling') return [0, -1, 0];
+  if (!isWall(surface)) return [0, 1, 0];
+  const [x, z] = at(ANGLES[Number(surface.slice(-1))]!, surface.startsWith('outer') ? 1 : -1, 0);
+  return [x, 0, z];
+}
+
+/**
+ * Whether `u` runs to the right when `v` runs up, seen by someone facing the surface.
+ * Where it does not, triangles and flat pictures have to be turned over.
+ */
+export function isUpright(surface: Surface): boolean {
+  const [ox, oy, oz] = onSurface(surface, 0, 0);
+  const [ux, uy, uz] = onSurface(surface, 1, 0);
+  const [vx, vy, vz] = onSurface(surface, 0, 1);
+  const [a, b, c, d, e, f] = [ux - ox, uy - oy, uz - oz, vx - ox, vy - oy, vz - oz];
+  const [nx, ny, nz] = normalOf(surface);
+  return (b * f - c * e) * nx + (c * d - a * f) * ny + (a * e - b * d) * nz > 0;
+}
+
+const isDoor = (angle: number) => (DOOR_ANGLES as readonly number[]).includes(angle);
+const inDoorway = (angle: number, along: number, y: number) => isDoor(angle) && Math.abs(along) < DOOR_HALF && y > 0 && y < DOOR_HEIGHT;
+const inStrip = (angle: number, x: number, z: number) => {
+  const { out, along } = against(angle, x, z);
+  return out > STAIR_IN && along + LEG / 2 > LANDING_TO && along + LEG / 2 < STAIR_END;
+};
+
+/** The arch with its frame and star, on the outside of all six walls. */
+const inFrame = (along: number, y: number) => {
+  if (Math.abs(along) >= GATEWAY_HALF) return false;
+  if (y < ARCH.spring) return Math.abs(along) > DOOR_HALF || y > DOOR_HEIGHT;
+  if (Math.hypot(along, y - STAR.y) < STAR.radius) return true;
+  return y < archTop(along) && (Math.abs(along) > GATEWAY_HALF - ARCH.ring || y > archTop(along, ARCH.ring));
+};
+/** Bands and brackets at the top of the outer walls. */
+const inTimber = (along: number, y: number) => y > CORNICE || (y > BRACKETS.low && BRACKETS.along.some((middle) => Math.abs(along - middle) < BRACKETS.half));
+/** Timber around the inside of a doorway. */
+const inCasing = (angle: number, along: number, y: number) => isDoor(angle) && Math.abs(along) < DOOR_HALF + CASING.width && y < DOOR_HEIGHT + CASING.top;
+const inBookcase = (angle: number, along: number, y: number) => !isDoor(angle) && Math.abs(along) < CASE.half && y < CASE.top;
+
+/** Walls, frames, stairs, columns, the desk and the computer hide what is behind them. */
+function solidAt(x: number, y: number, z: number, isolated: boolean): boolean {
+  const reach = Math.max(...ANGLES.map((angle) => against(angle, x, z).out));
+  if (reach > WALL_IN && reach < WALL_OUT + FRAME_DEPTH && y > 0 && y < CEILING) {
+    const angle = ANGLES.find((each) => against(each, x, z).out === reach)!;
+    const { along } = against(angle, x, z);
+    if (reach < WALL_OUT ? !inDoorway(angle, along, y) : inFrame(along, y) && !inDoorway(angle, along, y)) return true;
+  }
+  if (y > BRACKETS.low && reach > STAIR_IN - CEILING_BEAM.depth && reach < STAIR_IN && y > CEILING_BEAM.low) return true;
+  if (y > DRUMS[0][1] && y < CEILING) {
+    const middle = Math.hypot(x, z);
+    if (middle < CORE.radius || DRUMS.some(([radius, low, high]) => middle < radius && y > low && y < high)) return true;
+  }
+  if (reach > STAIR_IN && reach < WALL_IN) {
+    for (let flight = 0; flight < 3; flight++) {
+      for (const angle of [WALL_ANGLES[flight]!, WALL_ANGLES[flight]! + 60]) {
+        const { out, along } = against(angle, x, z);
+        if (out < STAIR_IN || Math.abs(along) > halfSide(out)) continue;
+        const step = stepAt(flight, x, z);
+        if (step > 0 && step < STEPS && y < step * RISER && y > step * RISER - TREAD_THICKNESS) return true;
+      }
+    }
+  }
+  if (reach > WALL_OUT && y < CEILING) {
+    for (const angle of ANGLES) {
+      const [cx, cz] = at(angle + 30, COLUMN_DISTANCE, 0);
+      if (Math.hypot(x - cx, z - cz) < COLUMN_RADIUS) return true;
+      if (y < LANTERN.low || y > LANTERN.high) continue;
+      const { out, along } = against(angle, x, z);
+      if (Math.hypot(out - LANTERN.out, Math.abs(along) - LANTERN.along) < LANTERN.radius) return true;
+    }
+  }
+  if (!isolated) return false;
+  const inDesk = Math.abs(x) < DESK.halfWidth && Math.abs(z) < DESK.halfDepth && y < DESK.height;
+  if (inDesk && (y > DESK.height - DESK.top || Math.abs(x) > DESK.halfWidth - DESK.leg)) return true;
+  return Math.abs(x) < COMPUTER.halfWidth && Math.abs(z) < COMPUTER.halfDepth && y > COMPUTER.bottom && y < COMPUTER.top;
+}
+
+/**
+ * The drawable spot a line of sight lands on, or null if it is out of reach or cannot be drawn on.
+ * `drawing` is for a player who has already started.
+ */
+export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | null {
+  // High on a flight, the player's head is already in the room above.
+  const up = eye.y > STOREY - 0.15 ? 1 : 0;
+  const sign = signOf(w.kind) * (up ? -1 : 1);
+  const isolated = up ? false : typeOf(w.kind) === 'isolated';
+  const e = { x: eye.x * sign, y: eye.y - up * STOREY, z: eye.z * sign };
+  const d = { x: look.x * sign, y: look.y, z: look.z * sign };
+  const here = { floor: up, q: 0, r: 0 };
+  const point = (t: number) => ({ x: e.x + d.x * t, y: e.y + d.y * t, z: e.z + d.z * t });
+
+  let nearest = Infinity;
+  let spot: Spot | null = null;
+  const offer = (t: number, found: Spot | null) => {
+    if (t <= 0 || t >= nearest) return;
+    nearest = t;
+    spot = found;
+  };
+
+  // Walls: leaving the room from inside, or entering it from the balcony.
+  const inside = ANGLES.every((angle) => against(angle, e.x, e.z).out < (WALL_IN + WALL_OUT) / 2);
+  let enter = -Infinity;
+  let leave = Infinity;
+  let side = 0;
+  ANGLES.forEach((angle, index) => {
+    const from = against(angle, e.x, e.z).out;
+    const toward = against(angle, d.x, d.z).out;
+    if (inside) {
+      const t = (WALL_IN - from) / toward;
+      if (toward > 1e-9 && t < leave) [leave, side] = [t, index];
+    } else if (Math.abs(toward) > 1e-9) {
+      const t = (WALL_OUT - from) / toward;
+      if (toward > 0) leave = Math.min(leave, t);
+      else if (t > enter) [enter, side] = [t, index];
+    } else if (from > WALL_OUT) leave = -Infinity;
+  });
+  const meets = inside ? leave : enter < leave ? enter : Infinity;
+  if (Number.isFinite(meets) && meets > 0) {
+    const p = point(meets);
+    const { along } = against(ANGLES[side]!, p.x, p.z);
+    const angle = ANGLES[side]!;
+    if (!inDoorway(angle, along, p.y)) {
+      const drawable = p.y > 0 && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(inFrame(along, p.y) || inTimber(along, p.y) || inBookcase(angle, along, p.y)));
+      offer(meets, drawable ? { surface: `${inside ? 'wall' : 'outer'}-${side}` as Surface, room: here, u: along, v: p.y } : null);
+    }
+  }
+
+  if (isolated && d.y < 0) {
+    const t = (DESK.height - e.y) / d.y;
+    const p = point(t);
+    if (Math.abs(p.x) < DESK.halfWidth && Math.abs(p.z) < DESK.halfDepth) {
+      const keyboard = Math.abs(p.x) < KEYS.halfWidth && p.z > KEYS.from && p.z < KEYS.to;
+      offer(t, keyboard ? null : { surface: 'desk', room: here, u: p.x, v: p.z });
+    }
+  }
+
+  if (Math.abs(d.y) > 1e-9) {
+    const down = d.y < 0;
+    const t = ((down ? 0 : CEILING) - e.y) / d.y;
+    const p = point(t);
+    const outs = ANGLES.map((angle) => against(angle, p.x, p.z));
+    const reach = Math.max(...outs.map(({ out }) => out));
+    const facing = outs.findIndex(({ out }) => out === reach);
+    const doorway = isDoor(ANGLES[facing]!) && Math.abs(outs[facing]!.along) < DOOR_HALF;
+    if (reach < BALCONY) {
+      // Wells: stairs arrive through the floor by the walls, and leave through the ceiling by the doorways.
+      const well = reach < WALL_IN && (down ? WALL_ANGLES : DOOR_ANGLES).some((angle) => inStrip(angle, p.x, p.z));
+      const under = reach >= WALL_IN && reach <= WALL_OUT && !(down && doorway);
+      // Overhead, the beam round the room, the brackets and the lamp's fitting cover the stone.
+      const { out, along } = outs[facing]!;
+      const covered = !down && (
+        (reach > STAIR_IN - CEILING_BEAM.depth && reach < STAIR_IN) || Math.hypot(p.x, p.z) < 0.26 || out > BALCONY - 0.18 ||
+        (out > WALL_OUT && out < WALL_OUT + BRACKETS.reach && BRACKETS.along.some((middle) => Math.abs(along - middle) < BRACKETS.half))
+      );
+      offer(t, well || under || covered ? null : { surface: down ? 'floor' : 'ceiling', room: here, u: p.x, v: p.z });
+    } else if (down && doorway && !isolated && reach < SPACING - BALCONY) {
+      const door = (DOOR_ANGLES as readonly number[]).indexOf(ANGLES[facing]!);
+      const { along } = outs[facing]!;
+      const surface = `bridge-${door}` as Surface;
+      if (sign === 1) offer(t, { surface, room: here, u: reach, v: along });
+      else {
+        // A bridge belongs to its "+" room, which sees it from the other end.
+        const [q, r] = DOORWAYS[door]!;
+        offer(t, { surface, room: { floor: up, q: -q || 0, r: -r || 0 }, u: SPACING - reach, v: -along });
+      }
+    }
+  }
+
+  const found = spot as Spot | null; // TypeScript cannot see the assignments made inside `offer`
+  if (!found || nearest > (drawing ? DRAWING_REACH : found.surface === 'ceiling' ? CEILING_REACH : REACH)) return null;
+  for (let t = 0.05; t < nearest - 0.03; t += 0.025) {
+    const p = point(t);
+    if (solidAt(p.x, p.y, p.z, isolated)) return null;
+  }
+  return found;
+}

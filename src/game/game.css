@@ -1,0 +1,75 @@
+html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
+.game { position: relative; overflow: hidden; font: 17px/1.5 system-ui, sans-serif; color: #e6dcc6; }
+.game button, .game input { font: inherit; color: inherit; }
+.game button { cursor: pointer; }
+.game button:disabled { cursor: default; }
+.over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; box-sizing: border-box; background: rgb(0 0 0 / 0.6); }
+.door { text-align: center; }
+.door button { font-size: 32px; padding: 6px 28px; background: none; border: 1px solid #857b6f; }
+.door p { margin: 0; }
+.door button.small { font-size: 15px; padding: 4px 10px; border-color: transparent; text-decoration: underline; }
+.notice { justify-content: flex-start; overflow: auto; background: rgb(0 0 0 / 0.88); }
+.notice article { max-width: 640px; }
+.notice h1 { font-size: 26px; font-weight: 500; margin: 12px 0 0; }
+.notice h2 { font-size: 18px; margin: 24px 0 0; }
+.notice p, .notice ul { margin: 8px 0 0; }
+.notice a { color: #ffb862; }
+.notice button { margin: 24px 0; padding: 6px 28px; background: none; border: 1px solid #857b6f; }
+.dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #e6dcc6; mix-blend-mode: difference; pointer-events: none; }
+.dark { position: absolute; inset: 0; background: #000; pointer-events: none; transition: opacity 0.6s linear; }
+.readout { position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 10px; background: rgb(0 0 0 / 0.7); font: 13px/1.5 ui-monospace, monospace; pointer-events: none; z-index: 1; }
+.copy { display: inline-flex; align-items: center; gap: 10px; }
+.copy button { display: inline-flex; padding: 8px; }
+
+.reader { background: rgb(0 0 0 / 0.75); }
+.cover, .sheet { border: 0; box-shadow: 0 10px 50px #000; box-sizing: border-box; height: min(80vh, 122vw); flex: none; }
+.cover { aspect-ratio: 0.72; padding: 5vh 5vh 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-radius: 2px 6px 6px 2px; }
+.game .cover .title { min-height: 1.4em; font: 400 min(4.6vh, 7vw) / 1.4 Georgia, serif; letter-spacing: 0.08em; color: #000; white-space: pre; }
+.cover canvas { height: 74%; max-width: 100%; margin-bottom: 9%; }
+.sheet { background: #ede6d6; padding: 0 2.6vh; aspect-ratio: 0.9; max-width: 96vw; }
+.page-text { margin: 0; text-align: left; font: 10px / 1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
+.sheet .page-text { font-size: min(1.36vh, 1.85vw); color: #1b1512; }
+.page-text mark { background: #ffb862; color: #1b1512; }
+.bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 18px; }
+.bar button, .bar input { background: #2a1a10; border: 1px solid #857b6f; padding: 6px 14px; }
+.bar .copy button { padding: 9px; }
+.bar input { width: 4.5em; }
+.bar button:disabled { opacity: 0.45; }
+
+.computer { width: min(860px, 100%); height: min(640px, 100%); box-sizing: border-box; padding: 26px; overflow: auto; background: #1f1814; color: #aebf5e; border: 14px solid #a79c88; border-radius: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.computer h2, .computer h3 { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.computer h2 { font-size: 22px; }
+.computer h3 { font-size: 17px; }
+.computer button { background: none; border: 1px solid #aebf5e; padding: 7px 14px; }
+.computer button:hover:not(:disabled), .computer button:focus-visible { background: #aebf5e; color: #1f1814; }
+.computer input:not([type='radio']) { background: #14100d; border: 1px solid #aebf5e; padding: 8px 10px; box-sizing: border-box; }
+.computer input::placeholder { color: #7f8b48; }
+.computer header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid #aebf5e; font-size: 15px; }
+.computer header span:first-child { flex: 1; }
+.starting { width: 280px; height: 16px; margin: 0 auto; position: relative; top: calc(50% - 8px); border: 1px solid #aebf5e; padding: 3px; box-sizing: border-box; }
+.starting div { height: 100%; background: #aebf5e; transform-origin: left; animation: fill linear both; }
+@keyframes fill { from { transform: scaleX(0); } }
+.login { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 80px; }
+.login input { display: block; width: 260px; }
+.desktop { display: flex; gap: 24px; }
+.computer .desktop button { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 120px; padding: 18px 0; border-color: transparent; }
+.heading .who { margin-left: auto; overflow-wrap: anywhere; }
+.heading { display: flex; gap: 14px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.search fieldset { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.search input[type='radio'] { accent-color: #aebf5e; }
+.query { display: flex; gap: 10px; }
+.query input { flex: 1; min-width: 0; }
+.computer article .page-text { margin: 14px 0; font-size: 14px; overflow-x: auto; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px 0 0; }
+.hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+.computer textarea { font: inherit; color: inherit; display: block; width: 100%; box-sizing: border-box; background: #14100d; border: 1px solid #aebf5e; padding: 8px 10px; resize: vertical; }
+.forum form { margin-bottom: 22px; }
+.forum form button { margin-top: 10px; }
+.forum ol { list-style: none; margin: 0 0 14px; padding: 0; }
+.forum li { padding: 12px 0; border-top: 1px solid #4f5a2c; }
+.forum li p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.drawing canvas { cursor: crosshair; touch-action: none; }
+.scribing { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; pointer-events: none; }
+.scribing button { pointer-events: auto; background: #2a1a10; border: 1px solid #857b6f; padding: 6px 18px; }
+.unsaved { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); margin: 0; padding: 6px 14px; background: #2a1a10; border: 1px solid #857b6f; }

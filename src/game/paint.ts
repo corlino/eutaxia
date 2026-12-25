@@ -1,0 +1,363 @@
+import {
+  BufferAttribute, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, ShaderMaterial, TextureLoader, UnsignedByteType, Vector3,
+  type BufferGeometry, type ShaderMaterialParameters, type Texture,
+} from 'three';
+import cornersUrl from '../light/corners.bin?url';
+import pictureUrl from '../light/light.png?url';
+import { BRIGHTEST } from '../world/lightmap.ts';
+import { LOOKS, M } from '../world/materials.ts';
+import { VIEW } from '../world/neighbourhood.ts';
+import { CASE, LANTERN, WALL_IN } from '../world/plan.ts';
+import { CLOTH_COLOURS, CLOTHS } from '../engine/fingerprints.ts';
+
+const colour = (hex: string) => new Color(hex);
+export const PALETTE = CLOTHS.map((cloth) => colour(CLOTH_COLOURS[cloth]));
+const looks = Object.values(M).sort((a, b) => a - b).map((material) => LOOKS[material]);
+
+/** A soft cloudy pattern in red and a finer one in green. It repeats without a seam. */
+function clouds(): Texture {
+  const size = 256;
+  const layer = (cells: number, seed: number) => {
+    const spots = Float32Array.from({ length: cells * cells }, (_, i) => {
+      const t = Math.imul(i + 1, 2654435761) ^ Math.imul(seed, 1597334677);
+      return ((Math.imul(t ^ (t >>> 15), 2246822519) >>> 8) & 0xffff) / 0xffff;
+    });
+    return (x: number, y: number) => {
+      const [u, v] = [(x / size) * cells, (y / size) * cells];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const ease = (t: number) => t * t * (3 - 2 * t);
+      const [s, t] = [ease(u - i), ease(v - j)];
+      const spot = (a: number, b: number) => spots[(b % cells) * cells + (a % cells)]!;
+      return (spot(i, j) * (1 - s) + spot(i + 1, j) * s) * (1 - t) + (spot(i, j + 1) * (1 - s) + spot(i + 1, j + 1) * s) * t;
+    };
+  };
+  const broad = [4, 8, 16, 32].map(layer);
+  const fine = [32, 64, 128].map((cells) => layer(cells, cells));
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const at = (y * size + x) * 4;
+    data[at] = 255 * broad.reduce((sum, spot, i) => sum + spot(x, y) * [0.45, 0.28, 0.17, 0.1][i]!, 0);
+    data[at + 1] = 255 * fine.reduce((sum, spot, i) => sum + spot(x, y) * [0.4, 0.35, 0.25][i]!, 0);
+    data[at + 3] = 255;
+  }
+  const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** The light of one room, worked out ahead of time by src/light/bake.ts. */
+let light: Promise<{ picture: Texture; corners: Uint8Array }> | undefined;
+export const loadLight = () => (light ??= Promise.all([
+  new TextureLoader().loadAsync(pictureUrl),
+  fetch(cornersUrl).then((answer) => {
+    if (!answer.ok) throw new Error('The light did not load.');
+    return answer.arrayBuffer();
+  }),
+]).then(([picture, corners]) => {
+  picture.colorSpace = NoColorSpace;
+  picture.flipY = false;
+  picture.generateMipmaps = false;
+  picture.minFilter = picture.magFilter = LinearFilter;
+  picture.needsUpdate = true;
+  shared.picture.value = picture;
+  return { picture, corners: new Uint8Array(corners, 4) };
+}));
+
+/** Shared by every material, so a change shows everywhere at once. */
+const shared = {
+  picture: { value: null as Texture | null },
+  clouds: { value: null as Texture | null },
+  dark: { value: looks.map(({ dark }) => colour(dark)) },
+  pale: { value: looks.map(({ light }) => colour(light)) },
+  gloss: { value: looks.map(({ gloss }) => gloss) },
+  cloth: { value: PALETTE },
+  /** Colours of the two kinds of lamp, and of the shadows, which never go fully black. */
+  amber: { value: new Vector3(1.0, 0.5, 0.17).multiplyScalar(3.5) },
+  olive: { value: new Vector3(0.54, 0.68, 0.12).multiplyScalar(2.5) },
+  shade: { value: new Vector3(0.2, 0.13, 0.065) },
+};
+
+const vertexShader = /* glsl */ `
+attribute vec2 lightAt;
+varying vec2 vLightAt;
+varying vec3 vLocal;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vTurn;
+#ifdef SCENERY
+  attribute vec3 baked;
+  attribute float material;
+  varying vec3 vBaked;
+  varying float vMaterial;
+  varying vec2 vUv;
+#endif
+#ifdef BOOKS
+  attribute vec2 spine;
+  attribute float slot;
+  attribute float row;
+  uniform sampler2D cloths;
+  uniform vec3 cloth[3];
+  varying vec2 vSpine;
+  varying vec3 vColour;
+#endif
+#ifdef INK
+  attribute vec3 color;
+  varying vec3 vColour;
+#endif
+void main() {
+  mat4 place = modelMatrix;
+  #ifdef USE_INSTANCING
+    place = modelMatrix * instanceMatrix;
+  #endif
+  vec4 world = place * vec4(position, 1.0);
+  vLocal = position;
+  vNormal = normal;
+  vWorld = world.xyz;
+  vTurn = place[0][0];
+  vLightAt = lightAt;
+  #ifdef SCENERY
+    vBaked = baked;
+    vMaterial = material;
+    vUv = uv;
+  #endif
+  #ifdef BOOKS
+    vSpine = spine;
+    vColour = cloth[int(texelFetch(cloths, ivec2(int(slot + 0.5), int(row + 0.5)), 0).r * 255.0 + 0.5)];
+  #endif
+  #ifdef INK
+    vColour = color;
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+
+const fragmentShader = /* glsl */ `
+uniform sampler2D picture;
+uniform sampler2D clouds;
+uniform vec3 amber;
+uniform vec3 olive;
+uniform vec3 shade;
+varying vec2 vLightAt;
+varying vec3 vLocal;
+varying vec3 vNormal;
+varying vec3 vWorld;
+varying float vTurn;
+
+float random(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/** Darkness of a thin line, given the distance to it, kept steady however small it gets on screen. */
+float seam(float distance, float width, float dot_) {
+  return (1.0 - smoothstep(width * 0.5, width * 0.5 + dot_, distance)) * min(1.0, width / dot_ + 0.15);
+}
+/** Lamps of the player's own surroundings, reflected softly. */
+vec3 sheen(float gloss, vec3 light) {
+  vec3 toEye = normalize(vec3(vTurn, 1.0, vTurn) * (cameraPosition - vWorld));
+  float turn = atan(vLocal.z, vLocal.x);
+  float side = floor(turn / 1.0471976 + 0.5) * 1.0471976;
+  float c = cos(side), s = sin(side);
+  float reach = c * vLocal.x + s * vLocal.z;
+  vec3 sum = vec3(0.0);
+  float sharp = 26.0;
+  if (reach < INSIDE) {
+    vec3 to = vec3(0.0, 2.9, 0.0) - vLocal;
+    float d2 = dot(to, to);
+    sum += olive * pow(max(0.0, dot(vNormal, normalize(normalize(to) + toEye))), sharp) * 4.0 / (1.0 + d2);
+  } else {
+    for (int i = 0; i < 2; i++) {
+      float along = i == 0 ? LAMP.y : -LAMP.y;
+      vec3 to = vec3(c * LAMP.x - s * along, LAMP.z, s * LAMP.x + c * along) - vLocal;
+      float d2 = dot(to, to);
+      sum += amber * pow(max(0.0, dot(vNormal, normalize(normalize(to) + toEye))), sharp) / (0.4 + d2);
+    }
+  }
+  return sum * gloss * 0.35 * min(1.0, dot(light, vec3(0.6)));
+}
+
+#ifdef SCENERY
+  uniform vec3 dark[13];
+  uniform vec3 pale[13];
+  uniform float gloss[13];
+  uniform vec3 cloth[3];
+  varying vec3 vBaked;
+  varying float vMaterial;
+  varying vec2 vUv;
+
+  /** Stone laid in rows, each block a slightly different tone. */
+  vec3 blocks(vec2 uv, vec2 size, float joint, float fade, vec3 low, vec3 high) {
+    vec2 at = uv / size;
+    at.x += mod(floor(at.y), 2.0) * 0.5;
+    vec2 inside = fract(at);
+    vec2 edge = min(inside, 1.0 - inside) * size;
+    float cloud = texture2D(clouds, uv * 0.23).r;
+    float grain = texture2D(clouds, uv * 0.9).g;
+    float tone = 0.5 + (cloud - 0.5) * 1.5 + (random(floor(at)) - 0.5) * 0.5 + (grain - 0.5) * 0.35;
+    return mix(low, high, clamp(tone, 0.0, 1.0)) * (1.0 - joint * seam(min(edge.x, edge.y), 0.009, fade));
+  }
+  vec3 wood(vec2 uv, vec3 low, vec3 high) {
+    float grain = texture2D(clouds, vec2(uv.x * 0.12, uv.y * 2.6)).r * 0.65 + texture2D(clouds, vec2(uv.x * 0.35, uv.y * 7.0)).g * 0.35;
+    return mix(low, high, clamp((grain - 0.5) * 2.2 + 0.45, 0.0, 1.0));
+  }
+  /** A bookcase as a pattern: seven shelves of spines. */
+  vec3 shelves(vec2 uv, vec2 dots) {
+    float shelf = (uv.y - CASE.y) / CASE.z;
+    float up = fract(shelf) * CASE.z;
+    float volume = (uv.x + CASE.x) / BOOK_WIDTH;
+    float pick = random(vec2(floor(volume) + 0.5, floor(shelf) + 3.5));
+    vec3 one = pick < 0.5 ? cloth[0] : pick < 0.8 ? cloth[1] : cloth[2];
+    vec3 many = cloth[0] * 0.5 + cloth[1] * 0.3 + cloth[2] * 0.2;
+    float across = abs(fract(volume) - 0.5) * 2.0;
+    vec3 book = mix(one * (1.0 - 0.6 * smoothstep(0.8, 1.0, across)), many * 0.87, smoothstep(0.25, 0.8, dots.x / BOOK_WIDTH));
+    float gap = smoothstep(0.0, max(dots.y, 0.004), up - 0.03) * (1.0 - smoothstep(0.27, 0.27 + max(dots.y, 0.004), up));
+    return mix(dark[3], book * 0.85, gap);
+  }
+#endif
+#ifdef BOOKS
+  varying vec2 vSpine;
+#endif
+#if defined(BOOKS) || defined(INK)
+  varying vec3 vColour;
+#endif
+#ifdef ONE_BOOK
+  uniform vec3 one;
+  uniform vec2 oneLight;
+#endif
+
+void main() {
+  float distance = length(cameraPosition - vWorld);
+  // Far rooms sink into the black, with no mist in between.
+  float seen = pow(clamp(1.0 - distance / FAR, 0.0, 1.0), 1.35);
+  vec3 saved;
+  #ifdef SCENERY
+    saved = vLightAt.x < 0.0 ? vBaked : texture2D(picture, vLightAt).rgb;
+  #elif defined(ONE_BOOK)
+    saved = texture2D(picture, oneLight).rgb;
+  #else
+    saved = texture2D(picture, vLightAt).rgb;
+  #endif
+  // Hides the steps between saved values in deep shadow.
+  saved = max(vec3(0.0), saved + (random(gl_FragCoord.xy) - 0.5) / 255.0);
+  saved *= saved;
+  vec3 light = (saved.r * amber + saved.g * olive) * BRIGHTEST + saved.b * shade;
+  vec3 colour;
+  float shine = 0.0;
+  #ifdef SCENERY
+    int m = int(vMaterial + 0.5);
+    vec2 wide = fwidth(vUv);
+    float fade = max(wide.x, wide.y) + 0.0015;
+    vec3 low = dark[m], high = pale[m];
+    float cloud = texture2D(clouds, vUv * 0.31).r;
+    shine = gloss[m];
+    if (m == 0) colour = blocks(vUv, vec2(1.5, 0.55), 0.5, fade, low, high);
+    else if (m == 2) {
+      colour = blocks(vUv + vec2(0.75), vec2(1.5, 1.5), 0.45, fade, low, high);
+      shine *= 0.5 + cloud;
+    }
+    else if (m == 3 || m == 7) colour = wood(vUv, low, high);
+    else if (m == 6) {
+      float rib = 0.5 + 0.5 * cos(vUv.x * 22.44);
+      float course = fract(vUv.y / 0.28);
+      colour = mix(low, high, clamp(cloud * 1.3 - 0.2, 0.0, 1.0)) * mix(0.45 + 0.75 * rib, 0.82, smoothstep(0.1, 0.3, wide.x)) * (0.75 + 0.25 * smoothstep(0.0, 0.25, course));
+    }
+    else if (m == 9) colour = shelves(vUv, wide);
+    else if (m == 10) {
+      // An idle screen: dark, with a few olive lines.
+      vec2 at = vUv;
+      float on = step(0.08, at.x) * step(at.x, 0.92) * (step(abs(at.y - 0.88), 0.012) + step(abs(at.y - 0.12), 0.012));
+      on += step(0.55, at.x) * step(at.x, 0.72) * (step(abs(at.y - 0.64), 0.014) + step(abs(at.y - 0.4), 0.014));
+      on += step(0.78, at.x) * step(at.x, 0.9) * (step(abs(at.y - 0.64), 0.06) + step(abs(at.y - 0.4), 0.06));
+      colour = mix(low, high, on);
+      light = vec3(1.3);
+    }
+    else if (m >= 11) {
+      // Glass, hottest in the middle.
+      vec3 glow = m == 11 ? amber * vec3(1.0, 1.25, 2.4) : vec3(1.5, 1.75, 0.55) * 1.5;
+      gl_FragColor = vec4(glow * pow(clamp(1.0 - distance / FAR, 0.0, 1.0), 0.8), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      return;
+    }
+    else colour = mix(low, high, clamp(0.55 + (cloud - 0.5) * 1.8, 0.0, 1.0));
+  #endif
+  #ifdef BOOKS
+    colour = vColour * (0.92 + 0.16 * texture2D(clouds, vLocal.xy * 1.3 + vLocal.z).g) * (1.0 - 0.4 * pow(abs(vSpine.x), 6.0));
+    light *= vSpine.y;
+  #endif
+  #ifdef ONE_BOOK
+    colour = one * (1.0 - 0.35 * pow(abs(vLocal.x) / (BOOK_WIDTH * 0.5), 6.0) * step(0.5, vNormal.z));
+    light *= vNormal.z > 0.5 ? 1.0 : 0.6;
+  #endif
+  #ifdef INK
+    colour = vColour;
+  #endif
+  vec3 result = colour * light;
+  if (shine > 0.0 && distance < 30.0) result += sheen(shine, light);
+  // The film curve washes colour out, so a little is put back first.
+  result = max(vec3(0.0), mix(vec3(dot(result, vec3(0.2126, 0.7152, 0.0722))), result, 1.1));
+  gl_FragColor = vec4(result * seen, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+const number = (value: number) => value.toFixed(5);
+const DEFINES = {
+  FAR: number(VIEW),
+  BRIGHTEST: number(BRIGHTEST),
+  INSIDE: number(WALL_IN + 0.2),
+  LAMP: `vec3(${number(LANTERN.out)}, ${number(LANTERN.along)}, ${number((LANTERN.low + LANTERN.high) / 2)})`,
+  CASE: `vec3(${number(CASE.half)}, ${number(CASE.bottom)}, ${number(CASE.pitch)})`,
+  BOOK_WIDTH: number((CASE.half * 2) / 32),
+};
+
+/** A material lit by the saved light. `kind` picks what it covers. */
+export function paint(kind: 'SCENERY' | 'BOOKS' | 'INK' | 'ONE_BOOK', uniforms: ShaderMaterialParameters['uniforms'] = {}, more: ShaderMaterialParameters = {}) {
+  shared.clouds.value ??= clouds();
+  // Everything painted here needs the saved light, or it is black. Library.tsx reports it if loading fails.
+  loadLight().catch(() => {});
+  return new ShaderMaterial({ vertexShader, fragmentShader, defines: { ...DEFINES, [kind]: '' }, uniforms: { ...shared, ...uniforms }, ...more });
+}
+
+/** Soft light around each lamp, drawn as flat discs that always face the player. */
+export function halo() {
+  return new ShaderMaterial({
+    uniforms: { amber: shared.amber },
+    defines: { FAR: DEFINES.FAR },
+    transparent: true,
+    depthWrite: false,
+    blending: 2, // additive
+    vertexShader: /* glsl */ `
+      attribute vec2 corner;
+      attribute float size;
+      varying vec2 vCorner;
+      varying float vSeen;
+      varying float vOlive;
+      void main() {
+        vec4 middle = viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+        float distance = length(middle.xyz);
+        vCorner = corner;
+        vOlive = step(1.0, size);
+        vSeen = pow(clamp(1.0 - distance / FAR, 0.0, 1.0), 0.8) * smoothstep(0.3, 1.5, distance);
+        middle.xy += corner * size;
+        // Brought forward a little, so the lamp itself does not cut the glow in half.
+        middle.xyz *= 1.0 - min(0.6, mix(0.25, 1.1, vOlive) / max(distance, 0.5));
+        gl_Position = projectionMatrix * middle;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 amber;
+      varying vec2 vCorner;
+      varying float vSeen;
+      varying float vOlive;
+      void main() {
+        float edge = max(0.0, 1.0 - length(vCorner));
+        vec3 tint = mix(amber * 0.045, vec3(0.5, 0.55, 0.2) * 0.14, vOlive);
+        gl_FragColor = vec4(tint * edge * edge * edge * vSeen * 3.0, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+export const inkMaterial = paint('INK', {}, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+
+export const setLights = (geometry: BufferGeometry, lights: ArrayLike<number>) => geometry.setAttribute('lightAt', new BufferAttribute(new Float32Array(lights), 2));

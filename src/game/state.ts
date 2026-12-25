@@ -1,0 +1,114 @@
+import { create } from 'zustand';
+import { parseAddress, place, type Location } from '../engine/location.ts';
+import { kindOf, randomStart, type RoomKind } from '../engine/rooms.ts';
+import { originRoom } from '../engine/location.ts';
+import type { Aim } from '../world/aim.ts';
+import type { Arrival, Route } from '../world/route.ts';
+import { newWalker, type Walker } from '../world/walk.ts';
+import { setSound } from './sound.ts';
+
+/** Testing aids: ?debug shows a readout, and &at=F0 R0,0&yaw=0&pitch=0 chooses the start. */
+export const options = new URLSearchParams(location.search);
+export const debug = options.has('debug');
+
+export type Trip =
+  | { stage: 'leaving'; route: Route; speed: number }
+  | { stage: 'arriving'; route: Route; speed: number; arrival: Arrival }
+  /** Straight to somewhere nearby. */
+  | { stage: 'direct'; route: Route; speed: number; arrival: Arrival };
+
+/** Changes every frame, so it lives outside React. */
+export const world: {
+  /** Room the walker's steps are counted from. */
+  base: Location;
+  walker: Walker;
+  yaw: number;
+  pitch: number;
+  /** Smoothed height of the view, or null to snap to the ground. */
+  eye: number | null;
+  aim: Aim;
+  trip: Trip | null;
+} = begin();
+
+function begin() {
+  const { floor, q, r } = randomStart();
+  const base = (debug && parseAddress(options.get('at') ?? '')) || place(floor, q, r);
+  return {
+    base,
+    walker: newWalker(kindOf(originRoom(base.origin))),
+    yaw: debug ? Number(options.get('yaw') ?? 0) : Math.random() * Math.PI * 2,
+    pitch: debug ? Number(options.get('pitch') ?? 0) : 0,
+    eye: null,
+    aim: null,
+    trip: null,
+  };
+}
+
+/** Moves the player to a room without a journey. */
+export function putAt(base: Location, kind: RoomKind) {
+  const { origin, steps } = base;
+  world.base = { origin, steps };
+  world.walker = newWalker(kind);
+  world.eye = null;
+}
+
+/** The current room, in a form small enough to save. */
+export function currentRoom(): Location {
+  const { origin, steps } = world.base;
+  const walked = world.walker.steps;
+  return { origin, steps: { floor: steps.floor + walked.floor, q: steps.q + walked.q, r: steps.r + walked.r } };
+}
+
+export type Screen = { at: 'door' } | { at: 'library' } | { at: 'book'; book: Location } | { at: 'computer'; room: Location } | { at: 'scribe' } | { at: 'travel' };
+
+interface Interface {
+  screen: Screen;
+  show: (screen: Screen) => void;
+  dark: boolean;
+  setDark: (dark: boolean) => void;
+  calm: boolean;
+  setCalm: (calm: boolean) => void;
+  sound: boolean;
+  setSound: (sound: boolean) => void;
+  /** Why recent drawings are not saved yet, or empty. */
+  problem: string;
+  setProblem: (problem: string) => void;
+}
+
+const CALM = 'library.reduce-motion';
+const SOUND = 'library.sound';
+const saved = (name: string) => {
+  try {
+    return localStorage.getItem(name);
+  } catch {
+    return null; // storage can be blocked
+  }
+};
+const save = (name: string, value: boolean) => {
+  try {
+    localStorage.setItem(name, String(value));
+  } catch {
+    // The choice still holds until the page closes.
+  }
+};
+setSound(saved(SOUND) !== 'false');
+
+export const useInterface = create<Interface>((set) => ({
+  problem: '',
+  setProblem: (problem) => set({ problem }),
+  screen: { at: 'door' },
+  show: (screen) => set({ screen }),
+  dark: false,
+  setDark: (dark) => set({ dark }),
+  calm: (saved(CALM) ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true',
+  setCalm: (calm) => {
+    set({ calm });
+    save(CALM, calm);
+  },
+  sound: saved(SOUND) !== 'false',
+  setSound: (sound) => {
+    set({ sound });
+    setSound(sound);
+    save(SOUND, sound);
+  },
+}));

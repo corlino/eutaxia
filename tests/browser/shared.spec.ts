@@ -1,0 +1,149 @@
+import { expect, test, type Page } from '@playwright/test';
+import { openComputer, openForum } from './players.ts';
+
+/** Engines share one test server, so each draws far from the others. Marks one floor away are in view. */
+const FLOORS: Record<string, number> = { chromium: 100, firefox: 200, webkit: 300 };
+
+async function enter(page: Page, address: string, view = 'yaw=1&pitch=-1.1') {
+  await page.goto(`/?debug&at=${address}&${view}`);
+  await page.getByRole('button', { name: 'Enter' }).click();
+}
+
+async function scribble(page: Page) {
+  const { width, height } = page.viewportSize()!;
+  await page.mouse.move(width / 2 - 100, height / 2 - 60);
+  await page.mouse.down();
+  await page.mouse.move(width / 2, height / 2 + 40, { steps: 8 });
+  await page.mouse.move(width / 2 + 100, height / 2 - 60, { steps: 8 });
+  await page.mouse.up();
+}
+
+test('one player finds what another drew, and it stays after reloading', async ({ browser }, info) => {
+  const room = `F${FLOORS[info.project.name]} R1,0`;
+  const ana = await (await browser.newContext()).newPage();
+  const ben = await (await browser.newContext()).newPage();
+  await enter(ana, room);
+  await expect(ana.getByTestId('readout')).toContainText('drawings: 0');
+  await ana.keyboard.press('e');
+  const done = ana.getByRole('button', { name: 'Done' });
+  await expect(done).toBeVisible();
+
+  // Scribing holds the player still.
+  const position = async () => (await ana.getByTestId('readout').textContent())!.split('\n')[3];
+  const before = await position();
+  await ana.keyboard.down('w');
+  await ana.waitForTimeout(700);
+  await ana.keyboard.up('w');
+  expect(await position()).toBe(before);
+
+  await scribble(ana);
+  const saved = ana.waitForResponse((r) => r.url().endsWith('/api/drawings'));
+  await done.click();
+  expect((await saved).status()).toBe(201);
+  await expect(ana.getByTestId('readout')).toContainText('drawings: 1');
+
+  await enter(ben, room);
+  await expect(ben.getByTestId('readout')).toContainText('drawings: 1');
+  await ana.reload();
+  await expect(ana.getByTestId('readout')).toContainText('drawings: 1');
+  // Another room has none of it.
+  await enter(ben, `F${FLOORS[info.project.name]! + 10} R1,0`);
+  await expect(ben.getByTestId('readout')).toContainText('drawings: 0');
+});
+
+test('a drawing made while the server is away is kept and saved later', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await enter(page, `F${FLOORS[info.project.name]! + 20} R1,0`);
+  await expect(page.getByTestId('readout')).toContainText('drawings: 0');
+  await page.route('**/api/drawings', (route) => route.abort());
+  await page.keyboard.press('e');
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+  await scribble(page);
+  await page.keyboard.press('e');
+  await expect(page.getByRole('alert')).toContainText('Your drawing is not saved yet.');
+  await page.unroute('**/api/drawings');
+  await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId('readout')).toContainText('drawings: 1');
+});
+
+test('posts and codes reach other players, and the hide page removes a post', async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const engine = info.project.name;
+  const [ana, ben, admin] = await Promise.all([1, 2, 3].map(async () => (await browser.newContext()).newPage()));
+
+  const errors = await openComputer(ana!, true);
+  await ana!.getByRole('button', { name: 'Search' }).click();
+  await ana!.getByRole('textbox').fill(`meet me here ${engine}`);
+  await ana!.getByRole('button', { name: 'Search' }).click();
+  const address = await ana!.getByTestId('result').getByRole('heading').textContent();
+  const saved = ana!.waitForResponse((r) => r.url().endsWith('/api/codes'));
+  await ana!.getByTestId('result').getByRole('button', { name: /copy/i }).click();
+  const { code } = (await (await saved).json()) as { code: string };
+  await ana!.getByRole('button', { name: 'Close' }).click();
+  await openForum(ana!, 'Ana');
+  const message = `<b>${engine}</b> look at ${code.slice(0, 4)}-${code.slice(4)}`;
+  await ana!.getByLabel('Message').fill(message);
+  await ana!.getByRole('button', { name: 'Post' }).click();
+  await expect(ana!.getByRole('listitem').filter({ hasText: engine })).toContainText(message);
+  expect(errors).toEqual([]);
+
+  await openComputer(ben!, true);
+  await openForum(ben!, 'Ana');
+  // Shown exactly as typed, never as HTML.
+  await expect(ben!.getByRole('listitem').filter({ hasText: engine })).toContainText(message);
+  await ben!.getByRole('button', { name: 'Close' }).click();
+  await ben!.getByRole('button', { name: 'Search' }).click();
+  await ben!.getByLabel('Address or code').check();
+  await ben!.getByRole('textbox').fill(`${code.slice(0, 4)}-${code.slice(4)}`.toLowerCase());
+  await ben!.getByRole('button', { name: 'Find' }).click();
+  await expect(ben!.getByTestId('result').getByRole('heading')).toHaveText(address!);
+
+  await admin!.goto('/?admin');
+  await admin!.getByLabel('Password').fill('wrong');
+  await admin!.getByRole('button', { name: 'Open' }).click();
+  await expect(admin!.getByRole('alert')).toHaveText('Wrong password.');
+  await admin!.getByLabel('Password').fill('local');
+  await admin!.getByRole('button', { name: 'Open' }).click();
+  await admin!.getByTestId('item').filter({ hasText: engine }).getByRole('button', { name: 'Hide' }).click();
+  await expect(admin!.getByTestId('item').filter({ hasText: engine }).getByRole('button', { name: 'Restore' })).toBeVisible();
+  await openComputer(ben!, true);
+  await openForum(ben!, 'Ben');
+  await expect(ben!.getByRole('status')).not.toHaveText('Loading…');
+  await expect(ben!.getByRole('listitem').filter({ hasText: engine })).toHaveCount(0);
+});
+
+test('a line carries on round a corner, and is saved on both walls', async ({ page }, info) => {
+  // Facing a corner of the room from its middle.
+  await enter(page, `F${FLOORS[info.project.name]! + 60} R1,0`, 'yaw=1.05&pitch=0');
+  await expect(page.getByTestId('readout')).toContainText('drawings: 0');
+  await page.keyboard.down('w');
+  await page.waitForTimeout(700);
+  await page.keyboard.up('w');
+  await page.keyboard.press('e');
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+  const { width, height } = page.viewportSize()!;
+  const sent: { surface: string }[] = [];
+  page.on('request', (request) => request.method() === 'POST' && sent.push(request.postDataJSON() as { surface: string }));
+  await page.mouse.move(width * 0.3, height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.7, height * 0.4, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.press('e');
+  await expect.poll(() => new Set(sent.map((each) => each.surface)).size).toBeGreaterThan(1);
+});
+
+test('a crowded room still shows every drawing', async ({ page, request }, info) => {
+  const floor = FLOORS[info.project.name]! + 80;
+  await enter(page, `F${floor} R1,0`);
+  await expect(page.getByTestId('readout')).toContainText('drawings: 0');
+  // Learn the room's saved name from the game's own requests, then fill the rooms in view past one reply.
+  const asked = page.waitForRequest((each) => each.url().includes('/api/drawings?rooms='));
+  await page.reload();
+  const [first, second] = new URL((await asked).url()).searchParams.get('rooms')!.split(',');
+  for (let i = 0; i < 101; i++) {
+    const reply = await request.post('/api/drawings', { headers: { 'x-real-ip': `${info.project.name}-${i % 2}` }, data: { room: i % 2 ? first : second, surface: 'floor', strokes: [[i, 0, i, 200]] } });
+    expect(reply.status()).toBe(201);
+  }
+  await page.reload();
+  await expect(page.getByTestId('readout')).toContainText('drawings: 101');
+});

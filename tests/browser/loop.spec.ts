@@ -1,0 +1,116 @@
+import { expect, test } from '@playwright/test';
+import { clickView, openComputer, openForum } from './players.ts';
+
+test('search for words, travel to the book, and read them on the page', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await openComputer(page, false);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('textbox').fill('someone was here before me.');
+  await page.getByRole('button', { name: 'Search' }).click();
+  const result = page.getByTestId('result');
+  await expect(result.locator('mark').first()).toBeVisible();
+  expect((await result.locator('mark').allTextContents()).join('')).toBe('SOMEONE WAS HERE BEFORE ME.');
+  const address = (await result.getByRole('heading').textContent())!;
+  const [, wall, shelf, volume, at] = /W(\d) · S(\d) · V(\d+) · P(\d+)$/.exec(address)!.map(Number);
+  const slot = ((wall! - 1) * 7 + shelf! - 1) * 32 + volume! - 1;
+
+  await page.getByRole('button', { name: 'Go to location' }).click();
+  await expect(page.getByTestId('readout')).toContainText('leaving');
+  await expect(page.getByTestId('readout')).toContainText('arriving', { timeout: 40_000 });
+  await expect(page.getByTestId('readout')).toContainText(`aim: book ${slot}\n`.trim(), { timeout: 60_000 });
+
+  await clickView(page);
+  await page.getByTestId('cover').click();
+  await expect(page.getByLabel('Page', { exact: false }).last()).toHaveValue('1');
+  await page.getByRole('button', { name: 'Turn the page' }).click();
+  await expect(page.getByLabel('Page', { exact: false }).last()).toHaveValue('2');
+  if (at! !== 2) await page.getByRole('button', { name: `Go to page ${at}` }).click();
+  await expect(page.locator('mark').first()).toBeVisible();
+  expect((await page.locator('mark').allTextContents()).join('')).toBe('SOMEONE WAS HERE BEFORE ME.');
+  await page.getByRole('button', { name: 'Put back' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('go to a typed address with reduced motion, and search rejects what books cannot hold', async ({ page }) => {
+  const errors = await openComputer(page, true);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('textbox').fill('room 12');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('status').first()).toHaveText('Books contain only A to Z, space, period and comma.');
+  await page.getByLabel('Address or code').check();
+  await page.getByRole('textbox').fill('AAAA-0000');
+  await page.getByRole('button', { name: 'Find' }).click();
+  await expect(page.getByRole('status').first()).toHaveText('No location has that code.');
+  // Browsers log every missing address themselves. This one is expected.
+  expect(errors.splice(0).filter((error) => !error.includes('404'))).toEqual([]);
+  await page.getByRole('textbox').fill('F12 R408,-93 W2 S5 V17');
+  await page.getByRole('button', { name: 'Find' }).click();
+  await expect(page.getByTestId('result')).toContainText('F12 · R408,-93 · W2 · S5 · V17');
+  await page.getByRole('button', { name: 'Go to location' }).click();
+  await expect(page.getByTestId('readout')).toContainText('F12 · R408,-93', { timeout: 15_000 });
+  await expect(page.getByTestId('readout')).toContainText('aim: book 368');
+  await clickView(page);
+  await expect(page.getByTestId('title')).toHaveText('OL SQBTVAJ');
+  expect(errors).toEqual([]);
+});
+
+test('nearby places are reached directly, with no fade and no detour', async ({ page }) => {
+  const errors = await openComputer(page, false);
+  const go = async (address: string) => {
+    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByLabel('Address or code').check();
+    await page.getByRole('textbox').fill(address);
+    await page.getByRole('button', { name: 'Find' }).click();
+    // Notes every room passed through and whether the screen ever darkens.
+    await page.evaluate(() => {
+      const seen = { rooms: [] as string[], stages: [] as string[], dark: 0 };
+      Object.assign(window, { seen });
+      setInterval(() => {
+        const [room, about] = document.querySelector('.readout')!.textContent!.split('\n');
+        if (seen.rooms.at(-1) !== room) seen.rooms.push(room!);
+        for (const stage of ['leaving', 'arriving', 'direct']) if (about!.includes(stage) && !seen.stages.includes(stage)) seen.stages.push(stage);
+        seen.dark = Math.max(seen.dark, Number(getComputedStyle(document.querySelector('.dark')!).opacity));
+      }, 50);
+    });
+    await page.getByRole('button', { name: 'Go to location' }).click();
+  };
+  const seen = () => page.evaluate(() => (window as unknown as { seen: { rooms: string[]; stages: string[]; dark: number } }).seen);
+  await go('F-2 R0,0');
+  await expect(page.getByTestId('readout')).toContainText('F-2 · R0,0');
+  await expect(page.getByTestId('readout')).toContainText('aim: computer', { timeout: 15_000 });
+  expect(await seen()).toEqual({ rooms: ['F0 · R0,0', 'F-1 · R0,0', 'F-2 · R0,0'], stages: ['direct'], dark: 0 });
+
+  await clickView(page);
+  await expect(page.getByTestId('here')).toHaveText('You are here: F-2 · R0,0');
+  await go('F-1 R1,0 W2 S5 V17');
+  await expect(page.getByTestId('readout')).toContainText('aim: book 368', { timeout: 15_000 });
+  await expect(page.getByTestId('readout')).toContainText('F-1 · R1,0');
+  expect(await seen()).toMatchObject({ stages: ['direct'], dark: 0 });
+  await clickView(page);
+  await expect(page.getByTestId('title')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the computer takes about two seconds to start, and only the forum needs a name', async ({ page }) => {
+  await page.goto(`/?debug&at=F0 R0,0&yaw=${Math.PI}&pitch=-0.42`);
+  await page.getByRole('button', { name: 'Enter' }).click();
+  await expect(page.getByTestId('readout')).toContainText('aim: computer');
+  await clickView(page);
+  await expect(page.getByRole('progressbar', { name: 'Starting' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Search' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Search' })).toBeVisible({ timeout: 3500 });
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByLabel('Name')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await openForum(page, 'Tester');
+  await expect(page.getByLabel('Message')).toBeVisible();
+  // Still logged in after using the desktop, until logging out.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Forum' }).click();
+  await expect(page.getByLabel('Message')).toBeVisible();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByLabel('Message')).toHaveCount(0);
+  await expect(page.getByLabel('Name')).toBeVisible();
+});
