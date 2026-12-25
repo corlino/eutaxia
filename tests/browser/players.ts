@@ -5,9 +5,8 @@ export async function openComputer(page: Page, calm: boolean) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  if (calm) await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/?debug&at=F0 R0,0&yaw=${Math.PI}&pitch=-0.42`);
-  if (calm) await page.getByLabel('Reduce motion').check();
-  await page.getByRole('button', { name: 'Enter' }).click();
   await expect(page.getByTestId('readout')).toContainText('aim: computer');
   await clickView(page);
   await expect(page.getByTestId('here')).toHaveText('You are here: F0 · R0,0');

@@ -16,7 +16,7 @@ const FIELD = 70;
 const NARROWEST = 50;
 const TALLEST = 88;
 const STEEPEST = Math.PI / 2 - 0.05;
-/** Fast travel is ten times walking pace, easing in and out. */
+/** Fast travel's top speed in metres a second, easing in and out. */
 const RUSH = 30;
 const EASE_IN = 40;
 const EASE_OUT = 22;

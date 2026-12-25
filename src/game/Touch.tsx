@@ -32,13 +32,11 @@ export function Touch() {
       <Stick />
       <p role="status">{hint}</p>
       <div className="keys">
-        <button type="button" onClick={draw}>
+        <button type="button" aria-label="Draw" onClick={draw}>
           <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M4 22l1.5-6L17 4.500l4.500 4.500L10 20.500zM14 7.500l4.500 4.500" /></svg>
-          Draw
         </button>
-        <button type="button" onClick={() => show({ at: 'door' })}>
+        <button type="button" aria-label="Menu" onClick={() => show({ at: 'door' })}>
           <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M5 8h16M5 13h16M5 18h16" /></svg>
-          Menu
         </button>
       </div>
     </div>

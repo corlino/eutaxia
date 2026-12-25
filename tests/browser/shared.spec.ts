@@ -6,7 +6,7 @@ const FLOORS: Record<string, number> = { chromium: 100, firefox: 200, webkit: 30
 
 async function enter(page: Page, address: string, view = 'yaw=1&pitch=-1.1') {
   await page.goto(`/?debug&at=${address}&${view}`);
-  await page.getByRole('button', { name: 'Enter' }).click();
+  await expect(page.getByTestId('readout')).toContainText('fps');
 }
 
 async function scribble(page: Page) {

@@ -6,7 +6,7 @@ import { originRoom } from '../engine/location.ts';
 import type { Aim } from '../world/aim.ts';
 import type { Arrival, Route } from '../world/route.ts';
 import { newWalker, type Walker } from '../world/walk.ts';
-import { setSound } from './sound.ts';
+import { setSound, wake } from './sound.ts';
 
 /** Testing aids: ?debug shows a readout, and &at=F0 R0,0&yaw=0&pitch=0 chooses the start. */
 export const options = new URLSearchParams(location.search);
@@ -65,6 +65,7 @@ export function currentRoom(): Location {
   return { origin, steps: { floor: steps.floor + walked.floor, q: steps.q + walked.q, r: steps.r + walked.r } };
 }
 
+/** The door is where the game waits while it is paused. */
 export type Screen = { at: 'door' } | { at: 'library' } | { at: 'book'; book: Location } | { at: 'computer'; room: Location } | { at: 'scribe' } | { at: 'travel' };
 
 interface Interface {
@@ -85,7 +86,6 @@ interface Interface {
 }
 
 const CALM = 'library.reduce-motion';
-const SOUND = 'library.sound';
 const saved = (name: string) => {
   try {
     return localStorage.getItem(name);
@@ -100,14 +100,13 @@ const save = (name: string, value: boolean) => {
     // The choice still holds until the page closes.
   }
 };
-setSound(saved(SOUND) !== 'false');
 
 export const useInterface = create<Interface>((set) => ({
   touch: matchMedia('(hover: none) and (pointer: coarse)').matches,
   setTouch: (touch) => set({ touch }),
   problem: '',
   setProblem: (problem) => set({ problem }),
-  screen: { at: 'door' },
+  screen: { at: 'library' },
   show: (screen) => set({ screen }),
   dark: false,
   setDark: (dark) => set({ dark }),
@@ -116,10 +115,10 @@ export const useInterface = create<Interface>((set) => ({
     set({ calm });
     save(CALM, calm);
   },
-  sound: saved(SOUND) !== 'false',
+  sound: false, // on every visit, until the player turns it on
   setSound: (sound) => {
     set({ sound });
     setSound(sound);
-    save(SOUND, sound);
+    wake();
   },
 }));

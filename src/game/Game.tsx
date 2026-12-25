@@ -18,6 +18,7 @@ import { Scribe } from './Scribe.tsx';
 import { Touch } from './Touch.tsx';
 import { Footsteps } from './Footsteps.tsx';
 import { Pace } from './Pace.tsx';
+import { isLit } from './paint.ts';
 import { soundState, wake } from './sound.ts';
 import { currentRoom, debug, useInterface, world } from './state.ts';
 import './fonts/fonts.css';
@@ -31,6 +32,7 @@ export function Game() {
     if (useInterface.getState().touch) reach.detail = Math.min(reach.detail, 0.7);
   }, []);
   const [notice, setNotice] = useState(false);
+  const [ready, setReady] = useState(false);
   const readout = useRef<HTMLPreElement>(null);
 
   // Fetched early, so the first book never opens with blank or changing letters.
@@ -93,12 +95,15 @@ export function Game() {
           <Scribe />
           <Footsteps />
           <Pace setSharpness={setSharpness} />
+          <Ready then={setReady} />
           {debug && <Measure readout={readout} />}
         </Canvas>
       </div>
       {screen.at === 'library' && (touch ? <Touch /> : <div className="dot" />)}
       {debug && <pre ref={readout} className="readout" data-testid="readout" />}
+      {screen.at !== 'book' && screen.at !== 'computer' && <Speaker on={sound} change={setSound} />}
       <div className="dark" style={{ opacity: dark ? 1 : 0 }} />
+      <div className={ready ? 'curtain lifted' : 'curtain'} />
       {screen.at === 'book' && <Reader key={JSON.stringify(screen.book)} book={screen.book} close={enter} />}
       {screen.at === 'computer' && <Computer room={screen.room} close={enter} />}
       {screen.at === 'scribe' && (
@@ -110,25 +115,41 @@ export function Game() {
       {screen.at === 'door' && notice && <Notice close={() => setNotice(false)} />}
       {screen.at === 'door' && !notice && (
         <div className="over door">
-          <button type="button" autoFocus onClick={enter}>Enter</button>
-          {touch ? (
-            <>
-              <p>Drag the circle to walk. Drag anywhere else to look. Tap a book or computer to use it.</p>
-              {!matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches && <p className="tip">To fill the screen, open your browser’s share or menu button and choose Add to Home Screen.</p>}
-            </>
-          ) : (
-            <p>WASD or arrow keys to walk. Mouse to look. Click to use. E to draw. Space to jump. Esc to stop.</p>
-          )}
-          <label>
-            <input type="checkbox" checked={calm} onChange={(event) => setCalm(event.target.checked)} /> Reduce motion
-          </label>
-          <label>
-            <input type="checkbox" checked={sound} onChange={(event) => setSound(event.target.checked)} /> Sound
-          </label>
-          <button type="button" className="small" onClick={() => setNotice(true)}>Privacy and reporting</button>
+          <button type="button" className="play" aria-label="Play" autoFocus onClick={enter}>
+            <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44" fill="currentColor"><path d="M14 8l22 14-22 14z" /></svg>
+          </button>
+          <div className="settings">
+            <label>
+              <input type="checkbox" checked={calm} onChange={(event) => setCalm(event.target.checked)} /> Reduce motion
+            </label>
+            <button type="button" onClick={() => setNotice(true)}>Privacy and reporting</button>
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+/** Lifts the black once the room is really on the screen. The first frames are slow, and would spoil the fade. */
+function Ready({ then }: { then: (ready: boolean) => void }) {
+  const frames = useRef(0);
+  useFrame(({ clock }) => {
+    if (!isLit() && clock.elapsedTime < 8) return; // never leave the player in the dark for good
+    if (++frames.current === 5) then(true);
+  });
+  return null;
+}
+
+function Speaker({ on, change }: { on: boolean; change: (on: boolean) => void }) {
+  const label = on ? 'Mute sound' : 'Turn on sound';
+  return (
+    // Never takes the keyboard from a click, or jumping would press it again.
+    <button type="button" className="speaker" aria-label={label} title={label} onMouseDown={(event) => event.preventDefault()} onClick={() => change(!on)}>
+      <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 10v6h4l6 5V5L8 10z" />
+        <path d={on ? 'M17.500 9.500a5 5 0 0 1 0 7M20 6.500a9.200 9.200 0 0 1 0 13' : 'M18 10l5 6M23 10l-5 6'} />
+      </svg>
+    </button>
   );
 }
 

@@ -10,7 +10,6 @@ async function enter(page: Page, at: string, view = '') {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await page.goto(`/?debug&at=${encodeURIComponent(at)}${view}`);
-  await page.getByRole('button', { name: 'Enter' }).tap();
   await expect(page.getByTestId('readout')).toContainText('fps');
   return errors;
 }
@@ -63,8 +62,10 @@ test('a phone can walk, look, draw and open the menu', async ({ page }) => {
   await expect(page.getByTestId('hud')).toBeVisible();
 
   await page.getByRole('button', { name: 'Menu' }).tap();
-  await expect(page.getByRole('button', { name: 'Enter' })).toBeVisible();
-  await expect(page.getByText('Drag the circle to walk.')).toBeVisible();
+  await expect(page.getByTestId('hud')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Play' }).tap();
+  await expect(page.getByTestId('hud')).toBeVisible();
+  await expect(page.getByTestId('hud')).toHaveText(''); // the buttons are pictures only
   expect(errors).toEqual([]);
 });
 
@@ -76,7 +77,8 @@ test('a phone can tap a computer away from the middle, and nothing runs off the 
   const fits = () => page.evaluate(() => [...document.querySelectorAll('.computer')].every((e) => e.scrollWidth <= e.clientWidth) && document.documentElement.scrollWidth <= innerWidth);
   expect(await fits()).toBe(true);
   await page.getByRole('button', { name: 'About' }).tap();
-  await expect(page.getByTestId('about')).toContainText('Tap Draw');
+  await expect(page.getByTestId('about')).toContainText('Tap the pencil');
+  await expect(page.getByTestId('about')).toContainText('Add to Home Screen');
   expect(await fits()).toBe(true);
   await page.getByRole('button', { name: 'Close' }).tap();
   await page.getByRole('button', { name: 'Search' }).tap();
@@ -90,7 +92,6 @@ test('a phone can tap a computer away from the middle, and nothing runs off the 
 
 test('it can be added to a home screen', async ({ page, request }) => {
   await page.goto('/');
-  await expect(page.getByText('Add to Home Screen')).toBeVisible();
   const manifest = (await (await request.get((await page.locator('link[rel=manifest]').getAttribute('href'))!)).json()) as { display: string; short_name: string; icons: { src: string }[] };
   expect(manifest.display).toBe('standalone');
   expect(manifest.short_name).toBe('Eutaxia');

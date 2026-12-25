@@ -14,7 +14,7 @@ export function Notice({ close }: { close: () => void }) {
         <ul>
           <li>The time of each drawing, post and code.</li>
           <li>A scrambled form of your network address, only when you save something. It limits how much one person can post, it is not linked to what you saved, and it is cleared after it expires.</li>
-          <li>On your own device: the settings on the start screen, and your most recent drawings.</li>
+          <li>On your own device: your choice about motion, and your most recent drawings.</li>
         </ul>
         <p>There are no cookies, ads or tracking. Vercel runs this site and Neon stores its data. Like any web host, Vercel handles your network address to deliver the page.</p>
         <h2>Report or remove something</h2>

@@ -126,7 +126,6 @@ test('nearby places are reached directly, with no fade and no detour', async ({ 
 
 test('the computer takes about two seconds to start, and only the forum needs a name', async ({ page }) => {
   await page.goto(`/?debug&at=F0 R0,0&yaw=${Math.PI}&pitch=-0.42`);
-  await page.getByRole('button', { name: 'Enter' }).click();
   await expect(page.getByTestId('readout')).toContainText('aim: computer');
   await clickView(page);
   await expect(page.getByRole('progressbar', { name: 'Starting' })).toBeVisible();

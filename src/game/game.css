@@ -4,10 +4,17 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .game button { cursor: pointer; }
 .game button:disabled { cursor: default; }
 .over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; box-sizing: border-box; background: rgb(0 0 0 / 0.6); }
-.door { text-align: center; }
-.door button { font-size: 32px; padding: 6px 28px; background: none; border: 1px solid #857b6f; }
-.door p { margin: 0; }
-.door button.small { font-size: 15px; padding: 4px 10px; border-color: transparent; text-decoration: underline; }
+.door { background: rgb(0 0 0 / 0.45); }
+.door .play { display: grid; place-items: center; width: 104px; height: 104px; padding: 0; background: rgb(0 0 0 / 0.35); border: 1px solid #857b6f; border-radius: 50%; }
+.door .play:focus-visible { outline: 2px solid #e6dcc6; outline-offset: 3px; }
+.door .settings { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 28px; font-size: 15px; }
+.door .settings button { padding: 6px; background: none; border: 0; text-decoration: underline; }
+.speaker { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; opacity: 0.75; filter: drop-shadow(0 0 3px #000); touch-action: manipulation; }
+.game:not(.touch) .speaker:hover, .speaker:focus-visible { opacity: 1; }
+/* The game begins behind this. */
+.curtain { position: absolute; inset: 0; z-index: 2; background: #000; pointer-events: none; }
+.curtain.lifted { animation: lift 2.5s ease-in-out both; }
+@keyframes lift { to { opacity: 0; } }
 .notice { justify-content: flex-start; overflow: auto; background: rgb(0 0 0 / 0.88); }
 .notice article { max-width: 640px; }
 .notice h1 { font-size: 26px; font-weight: 500; margin: 12px 0 0; }
@@ -17,7 +24,7 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .notice button { margin: 24px 0; padding: 6px 28px; background: none; border: 1px solid #857b6f; }
 .dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #e6dcc6; mix-blend-mode: difference; pointer-events: none; }
 .dark { position: absolute; inset: 0; background: #000; pointer-events: none; transition: opacity 0.6s linear; }
-.readout { position: absolute; left: 12px; top: 12px; margin: 0; padding: 8px 10px; background: rgb(0 0 0 / 0.7); font: 13px/1.5 ui-monospace, monospace; pointer-events: none; z-index: 1; }
+.readout { position: absolute; left: 12px; top: 64px; margin: 0; padding: 8px 10px; background: rgb(0 0 0 / 0.7); font: 13px/1.5 ui-monospace, monospace; pointer-events: none; z-index: 1; }
 .copy { display: inline-flex; align-items: center; gap: 10px; }
 .copy button { display: inline-flex; padding: 8px; }
 
@@ -105,19 +112,16 @@ body { overflow: hidden; }
 .stick { flex: none; width: 124px; height: 124px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid rgb(230 220 198 / 0.45); border-radius: 50%; background: rgb(0 0 0 / 0.22); pointer-events: auto; touch-action: none; }
 .stick div { width: 52px; height: 52px; border-radius: 50%; background: rgb(230 220 198 / 0.4); pointer-events: none; }
 .keys { flex: none; display: flex; gap: 12px; }
-.keys button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 68px; height: 68px; padding: 0; font-size: 13px; border: 1px solid rgb(230 220 198 / 0.45); border-radius: 50%; background: rgb(0 0 0 / 0.22); pointer-events: auto; touch-action: manipulation; }
+.keys button { display: grid; place-items: center; width: 68px; height: 68px; padding: 0; border: 1px solid rgb(230 220 198 / 0.45); border-radius: 50%; background: rgb(0 0 0 / 0.22); pointer-events: auto; touch-action: manipulation; }
 .keys button:active { background: rgb(230 220 198 / 0.3); }
 .touch .over { padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
 .touch .scribing { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .touch .scribing button { padding: 12px 30px; }
 .touch .unsaved { top: calc(16px + env(safe-area-inset-top)); width: max-content; max-width: 85%; box-sizing: border-box; }
-.touch .door { overflow: auto; justify-content: safe center; }
-.touch .door p { max-width: 420px; }
 .touch .bar button, .touch .bar input { min-height: 44px; box-sizing: border-box; }
 .touch .bar .copy button, .touch .computer .copy button { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
 .touch .copy { user-select: text; -webkit-user-select: text; }
 .touch .door label { padding: 6px 0; }
-.tip { font-size: 15px; }
 /* Large enough to read, moved about with a finger. Tapping still turns the page. */
 .reader.big { display: block; overflow: auto; }
 .big .sheet { width: max-content; max-width: none; height: auto; aspect-ratio: auto; padding: 16px; }

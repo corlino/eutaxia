@@ -8,7 +8,7 @@ Sources: [game rules](https://claude.ai/artifact/MpuD7KDyyb68yuWhDh9MsM), [art d
 
 **The player's loop**
 
-1. Wake in a random room with no explanation.
+1. Wake in a random room with no explanation: the view fades in from black and the game has already begun.
 2. Wander: bridges across a floor, stairs between floors, books that are almost always noise.
 3. Find a computer. It is never more than two moves away, but nothing says so.
 4. Search for words that matter to you, and learn that they already exist at an exact place.
@@ -93,9 +93,9 @@ The game tracks origin and steps for the whole session. Short addresses copy as 
 
 ### Controls
 
-WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen. Walking speed is about 3.6 m/s. 
+WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen, or to pause and free the mouse. Paused, there is a play button in the middle, with Reduce motion and Privacy and reporting at the bottom. Walking speed is about 3.6 m/s. 
 
-**On a phone or tablet:** a see-through joystick at the bottom left walks, faster the further it is pushed. Dragging anywhere else looks around, tapping a book or computer opens it, and round buttons at the bottom right are Draw and Menu. There is no jump. These appear for anyone using a finger (`src/game/Touch.tsx`). A tall screen gets a taller view so it is not like looking through a slot, books can be zoomed, and phones start with less distant detail. Added to a home screen, the library opens without the browser around it (`public/manifest.webmanifest` and the tags in `index.html`).
+**On a phone or tablet:** a see-through joystick at the bottom left walks, faster the further it is pushed. Dragging anywhere else looks around, tapping a book or computer opens it, and round buttons at the bottom right, a pencil and three lines, draw and pause. There is no jump. These appear for anyone using a finger (`src/game/Touch.tsx`). A tall screen gets a taller view so it is not like looking through a slot, books can be zoomed, and phones start with less distant detail. Added to a home screen, the library opens without the browser around it (`public/manifest.webmanifest` and the tags in `index.html`).
 
 ### Fast travel
 
@@ -121,7 +121,7 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 - **Slow computers:** if the frame rate stays under 40, `src/game/Pace.tsx` lowers sharpness first, then distant detail. Target: 60 fps on a recent laptop, 30 fps on a five-year-old one with integrated graphics.
 - **Differences from the art boards:** the arch stands out from the wall instead of the wall being set back inside it, and the pale strips beside each arch are left out. Both keep more bare stone for drawing.
 
-**Sound** is made in the browser by `src/game/sound.ts`, with no audio files: footsteps that echo outside, a low wind in the void, a faint lantern hum indoors, books, pages, the computer, drawing and fast travel. The start screen has a switch for it, which is remembered.
+**Sound** is made in the browser by `src/game/sound.ts`, with no audio files: footsteps that echo outside, a low wind in the void, a faint lantern hum indoors, books, pages, the computer, drawing and fast travel. It is off on every visit until the player clicks the speaker in the top left.
 
 ## 6. Computers, books and scribing
 
@@ -212,7 +212,7 @@ Each stage ends with something you can try.
 
 A player walking without stopping makes about 540 requests an hour, so Vercel's free plan covers very roughly 1,800 hours of play a month. Neon's free plan covers about 400 hours of being awake at its smallest size, and it sleeps after 5 quiet minutes. Hobby is for personal, non-commercial use. Start free; move to Vercel Pro ($20 a month) and Neon's pay-as-you-go plan before any public announcement.
 
-**Reports and removal.** The notice on the start screen gives the contact address. Hide things at `?admin`. Hiding keeps the row; to erase it for good, run `delete from drawings where id = …` (or `posts`, or `short_codes where code = '…'`) in Neon's console. Codes can stay in Vercel's cache after that, so clear it too.
+**Reports and removal.** The privacy notice, reached from the paused screen, gives the contact address. Hide things at `?admin`. Hiding keeps the row; to erase it for good, run `delete from drawings where id = …` (or `posts`, or `short_codes where code = '…'`) in Neon's console. Codes can stay in Vercel's cache after that, so clear it too.
 
 The privacy notice is `src/game/Notice.tsx`. Update it whenever what is saved changes. It is written to match the code, and has not been checked by a lawyer.
 

@@ -4,7 +4,6 @@ async function enter(page: Page, at: string, yaw: number) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`/?debug&at=${encodeURIComponent(at)}&yaw=${yaw}`);
-  await page.getByRole('button', { name: 'Enter' }).click();
   await expect(page.getByTestId('readout')).toContainText('fps');
   return errors;
 }
@@ -25,35 +24,62 @@ test('an isolated room has no way out but the stairs', async ({ page }) => {
   await expect(page.getByTestId('readout')).toContainText('F0 · R0,0\nisolated');
 });
 
-test('players are not told where they are', async ({ page }) => {
+test('the library fades in by itself, and players are not told where they are', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Enter' })).toBeVisible();
-  await expect(page.locator('body')).not.toContainText(/[FR]-?\d/);
+  const curtain = page.locator('.curtain');
+  await expect(curtain).toHaveCSS('opacity', '1');
+  await expect(curtain).toHaveCSS('opacity', '0', { timeout: 15_000 });
+  await expect(page.locator('.game')).toHaveText('');
 });
 
-test('sound starts with the first click and can be turned off for good', async ({ page }) => {
+test('sound is off on every visit until the speaker is clicked', async ({ page }) => {
   await page.goto('/?debug&at=F0 R1,0');
-  await expect(page.getByTestId('readout')).toContainText('sound: not started');
-  await page.getByRole('button', { name: 'Enter' }).click();
-  await expect(page.getByTestId('readout')).toContainText(/sound: \w+, on/);
+  const readout = page.getByTestId('readout');
+  await expect(readout).toContainText('sound: not started');
+  await page.getByRole('button', { name: 'Turn on sound' }).click();
+  await expect(readout).toContainText(/sound: \w+, on/);
+  await page.keyboard.press('Space'); // jumps, and must not press the speaker again
+  await page.waitForTimeout(700);
+  await expect(readout).toContainText(/sound: \w+, on/);
+  await page.getByRole('button', { name: 'Mute sound' }).click();
+  await expect(readout).toContainText(/sound: \w+, off/);
+  await page.getByRole('button', { name: 'Turn on sound' }).click();
   await page.reload();
-  await page.getByLabel('Sound').uncheck();
-  await page.reload();
-  await expect(page.getByLabel('Sound')).not.toBeChecked();
-  await page.getByRole('button', { name: 'Enter' }).click();
-  await expect(page.getByTestId('readout')).toContainText(/sound: \w+, off/);
+  await expect(page.getByRole('button', { name: 'Turn on sound' })).toBeVisible();
+  await expect(readout).toContainText('sound: not started');
 });
 
-test('privacy and reporting can be read before entering, and nothing breaks the security policy', async ({ page }) => {
+test('escape pauses the game and play carries on', async ({ page }) => {
+  await enter(page, 'F0 R1,0', 0);
+  const z = async () => Number((await page.getByTestId('readout').textContent())!.split('\n')[3]!.split(', ')[2]);
+  const start = await z();
+  await page.keyboard.press('Escape');
+  const play = page.getByRole('button', { name: 'Play' });
+  await expect(play).toBeVisible();
+  expect(await page.evaluate(() => document.pointerLockElement)).toBeNull();
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(1100);
+  await page.keyboard.up('KeyW');
+  expect(await z()).toBe(start);
+  await play.click();
+  await expect(play).toHaveCount(0);
+  await page.keyboard.down('KeyW');
+  await expect.poll(z).toBeLessThan(start - 0.5);
+  await page.keyboard.up('KeyW');
+});
+
+test('privacy and reporting can be read while paused, and nothing breaks the security policy', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   const reply = await page.goto('/');
   expect(reply!.headers()['content-security-policy']).toContain("default-src 'none'");
+  await expect(page.locator('canvas')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Privacy and reporting' }).click();
   await expect(page.getByRole('heading', { name: 'Report or remove something' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Enter' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
   await page.waitForTimeout(2500);
   expect(errors).toEqual([]);
 });

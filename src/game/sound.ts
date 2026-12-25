@@ -16,7 +16,7 @@ interface Kit {
   scratchTone: BiquadFilterNode;
 }
 let kit: Kit | null = null;
-let wanted = true;
+let wanted = false;
 const VOLUME = 0.8;
 
 function noiseBuffer(context: AudioContext, seconds: number, shape: (white: number, t: number) => number, channels = 1) {
@@ -78,8 +78,9 @@ function make(): Kit {
 
 const toward = (value: AudioParam, target: number, seconds: number) => value.setTargetAtTime(target, kit!.context.currentTime, seconds);
 
-/** Browsers allow sound only after a click or a key, so this is called from one. */
+/** Browsers allow sound only after a click or a key, so this is called from one. Does nothing until sound is wanted. */
 export function wake() {
+  if (!kit && !wanted) return;
   try {
     kit ??= make();
     void kit.context.resume().catch(() => {});
