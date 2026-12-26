@@ -5,7 +5,7 @@ import { CLOTH_COLOURS, type CLOTHS } from '../engine/fingerprints.ts';
  * on it, so it may change. The book's own inkblot seed picks the binding and its small differences.
  */
 export const BINDINGS = ['linen', 'leather', 'sandstone', 'vellum', 'arch'] as const;
-export const BINDING = { width: 576, height: 800 };
+export const BINDING = { width: 720, height: 800 };
 const { width: W, height: H } = BINDING;
 
 export const bindingOf = (seed: Uint8Array) => BINDINGS[(seed[0]! * 256 + seed[1]!) % BINDINGS.length]!;

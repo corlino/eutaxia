@@ -77,7 +77,7 @@ test('a phone can tap a computer away from the middle, and nothing runs off the 
   const fits = () => page.evaluate(() => [...document.querySelectorAll('.computer')].every((e) => e.scrollWidth <= e.clientWidth) && document.documentElement.scrollWidth <= innerWidth);
   expect(await fits()).toBe(true);
   await page.getByRole('button', { name: 'About' }).tap();
-  await expect(page.getByTestId('about')).toContainText('Tap the pencil');
+  await expect(page.getByTestId('about')).toContainText('Pencil: draw');
   await expect(page.getByTestId('about')).toContainText('Add to Home Screen');
   expect(await fits()).toBe(true);
   await page.getByRole('button', { name: 'Close' }).tap();

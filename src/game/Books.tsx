@@ -12,6 +12,7 @@ import { at, BOOK, bookPlace } from '../world/plan.ts';
 import { signOf } from '../world/walk.ts';
 import { library } from '../worker/library.ts';
 import { paint, PALETTE, setLights } from './paint.ts';
+import { SpineTitles } from './spines.ts';
 import { currentRoom, world } from './state.ts';
 
 /** Rooms whose cloths are remembered. Row 0 is a stand-in shown until the real ones arrive. */
@@ -98,17 +99,22 @@ export function Books() {
     const most = 100;
     const rows = new InstancedBufferAttribute(new Float32Array(most), 1);
     geometry.setAttribute('row', rows);
+    const titled = new InstancedBufferAttribute(new Float32Array(most), 1);
+    geometry.setAttribute('titled', titled);
     const store = new ClothStore();
-    const mesh = new InstancedMesh(geometry, paint('BOOKS', { cloths: { value: store.texture } }), most);
+    const spines = new SpineTitles();
+    const text = { titles: { value: spines.texture }, letters: { value: spines.letters } };
+    const mesh = new InstancedMesh(geometry, paint('BOOKS', { cloths: { value: store.texture }, ...text }), most);
     mesh.frustumCulled = false;
     mesh.count = 0;
     const one = { value: new Color() };
     const oneLight = { value: new Vector2() };
+    const oneSlot = { value: 0 };
     const box = new BoxGeometry(BOOK.width - 0.004, BOOK.height, BOOK.depth);
     setLights(box, new Float32Array(box.getAttribute('position').count * 2));
-    const pulled = new Mesh(box, paint('ONE_BOOK', { one, oneLight }));
+    const pulled = new Mesh(box, paint('ONE_BOOK', { one, oneLight, oneSlot, ...text }));
     pulled.visible = false;
-    return { mesh, rows, store, most, pulled, one, oneLight };
+    return { mesh, rows, titled, store, spines, most, pulled, one, oneLight, oneSlot };
   }, []);
   useEffect(() => () => {
     kit.mesh.geometry.dispose();
@@ -117,6 +123,7 @@ export function Books() {
     kit.pulled.geometry.dispose();
     kit.pulled.material.dispose();
     kit.store.texture.dispose();
+    kit.spines.dispose();
   }, [kit]);
 
   const scratch = useMemo(() => ({ frustum: new Frustum(), matrix: new Matrix4(), sphere: new Sphere(new Vector3(), 7) }), []);
@@ -124,7 +131,7 @@ export function Books() {
 
   useFrame((_, elapsed) => {
     const { walker, base } = world;
-    const { mesh, rows, store, most, pulled, one, oneLight } = kit;
+    const { mesh, rows, titled, store, spines, most, pulled, one, oneLight, oneSlot } = kit;
     const here = currentRoom().steps;
     const room = `${here.floor},${here.q},${here.r},${base.origin.kind},${'seed' in base.origin ? base.origin.seed.join() : ''}`;
     // During fast travel rooms pass too quickly to be worth fetching.
@@ -138,6 +145,8 @@ export function Books() {
       void store.want(near.map(({ floor, q, r }) => ({ floor, q, r })));
     }
 
+    spines.update(room, { origin: base.origin, steps: here }, camera, signOf(walker.kind), elapsed, !world.trip);
+
     const { frustum, matrix, sphere } = scratch;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -146,10 +155,12 @@ export function Books() {
       sphere.center.set(n.x, n.y + 2, n.z);
       if (mesh.count >= most || sphere.center.distanceTo(camera.position) >= DETAIL * reach.detail || !frustum.intersectsSphere(sphere)) continue;
       rows.setX(mesh.count, store.row(here.floor + n.floor, here.q + n.q, here.r + n.r));
+      titled.setX(mesh.count, n.floor || n.q || n.r ? 0 : 1);
       mesh.setMatrixAt(mesh.count++, matrix.makeScale(n.sign, 1, n.sign).setPosition(n.x, n.y, n.z));
     }
     mesh.instanceMatrix.needsUpdate = true;
     rows.needsUpdate = true;
+    titled.needsUpdate = true;
 
     // The aimed book slides out a little.
     const slot = world.aim?.kind === 'book' ? world.aim.slot : -1;
@@ -168,6 +179,7 @@ export function Books() {
     const [nx, nz] = at(angle, 1, 0);
     pulled.rotation.y = Math.atan2(nx * sign, nz * sign);
     one.value.copy(PALETTE[store.cloth(here.floor, here.q, here.r, slot)]!);
+    oneSlot.value = slot;
     oneLight.value.set(...lightOnShelf(along, bottom + BOOK.height / 2));
   });
 

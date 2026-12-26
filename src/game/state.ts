@@ -8,7 +8,7 @@ import type { Arrival, Route } from '../world/route.ts';
 import { newWalker, type Walker } from '../world/walk.ts';
 import { setSound, wake } from './sound.ts';
 
-/** Testing aids: ?debug shows a readout, and &at=F0 R0,0&yaw=0&pitch=0 chooses the start. */
+/** Testing aids: ?debug shows a readout, and &at=F0 R0,0&x=0&z=0&yaw=0&pitch=0 chooses the start. */
 export const options = new URLSearchParams(location.search);
 export const debug = options.has('debug');
 
@@ -37,9 +37,11 @@ export const world: {
 function begin() {
   const { floor, q, r } = randomStart();
   const base = (debug && parseAddress(options.get('at') ?? '')) || place(floor, q, r);
+  const walker = newWalker(kindOf(originRoom(base.origin)));
+  if (debug && options.has('x')) Object.assign(walker, { x: Number(options.get('x')), z: Number(options.get('z')) });
   return {
     base,
-    walker: newWalker(kindOf(originRoom(base.origin))),
+    walker,
     yaw: debug ? Number(options.get('yaw') ?? 0) : Math.random() * Math.PI * 2,
     pitch: debug ? Number(options.get('pitch') ?? 0) : 0,
     eye: null,
@@ -73,8 +75,8 @@ interface Interface {
   show: (screen: Screen) => void;
   dark: boolean;
   setDark: (dark: boolean) => void;
+  /** The device asks for less motion, so fast travel only fades. */
   calm: boolean;
-  setCalm: (calm: boolean) => void;
   sound: boolean;
   setSound: (sound: boolean) => void;
   /** Playing with a finger rather than a mouse. */
@@ -85,22 +87,6 @@ interface Interface {
   setProblem: (problem: string) => void;
 }
 
-const CALM = 'library.reduce-motion';
-const saved = (name: string) => {
-  try {
-    return localStorage.getItem(name);
-  } catch {
-    return null; // storage can be blocked
-  }
-};
-const save = (name: string, value: boolean) => {
-  try {
-    localStorage.setItem(name, String(value));
-  } catch {
-    // The choice still holds until the page closes.
-  }
-};
-
 export const useInterface = create<Interface>((set) => ({
   touch: matchMedia('(hover: none) and (pointer: coarse)').matches,
   setTouch: (touch) => set({ touch }),
@@ -110,11 +96,7 @@ export const useInterface = create<Interface>((set) => ({
   show: (screen) => set({ screen }),
   dark: false,
   setDark: (dark) => set({ dark }),
-  calm: (saved(CALM) ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true',
-  setCalm: (calm) => {
-    set({ calm });
-    save(CALM, calm);
-  },
+  calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
   sound: false, // on every visit, until the player turns it on
   setSound: (sound) => {
     set({ sound });

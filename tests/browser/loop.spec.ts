@@ -67,11 +67,13 @@ test('go to a typed address with reduced motion, turn pages, and search rejects 
   const back = page.getByRole('button', { name: 'Previous page' });
   const next = page.getByRole('button', { name: 'Next page' });
   await expect(page.getByTestId('binding')).toBeVisible();
+  const cover = await page.getByTestId('cover').boundingBox();
   await expect(number).toHaveValue('0');
   await expect(back).toBeDisabled();
   await next.click();
   await expect(number).toHaveValue('1');
   await expect(page.getByTestId('page')).toBeVisible();
+  expect(await page.getByRole('button', { name: 'Turn the page' }).boundingBox()).toEqual(cover); // opening a book does not change its size
   await page.keyboard.press('ArrowRight');
   await expect(number).toHaveValue('2');
   await back.click();
@@ -124,6 +126,22 @@ test('nearby places are reached directly, with no fade and no detour', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('titles appear on the spines of books close by, and not from across the room', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  // In front of a bookcase, looking at it.
+  await page.goto('/?debug&at=F0 R1,0&x=2.692&z=4.862&yaw=0.413&pitch=-0.217');
+  await expect(page.getByTestId('readout')).toContainText('aim: book');
+  await expect(page.getByTestId('readout')).toContainText(/titles: \d{2,}/, { timeout: 15_000 });
+  // In the middle of the room, no spine can be read.
+  await page.goto('/?debug&at=F0 R1,0');
+  await expect(page.getByTestId('readout')).toContainText('titles: 0');
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('readout')).toContainText('titles: 0');
+  expect(errors).toEqual([]);
+});
+
 test('the computer takes about two seconds to start, and only the forum needs a name', async ({ page }) => {
   await page.goto(`/?debug&at=F0 R0,0&yaw=${Math.PI}&pitch=-0.42`);
   await expect(page.getByTestId('readout')).toContainText('aim: computer');
@@ -138,13 +156,10 @@ test('the computer takes about two seconds to start, and only the forum needs a 
   await page.getByRole('button', { name: 'Close' }).click();
   await openForum(page, 'Tester');
   await expect(page.getByLabel('Message')).toBeVisible();
-  // Still logged in after using the desktop, until logging out.
+  // Still logged in after using the desktop.
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Forum' }).click();
   await expect(page.getByLabel('Message')).toBeVisible();
-  await page.getByRole('button', { name: 'Log out' }).click();
-  await expect(page.getByLabel('Message')).toHaveCount(0);
-  await expect(page.getByLabel('Name')).toBeVisible();
 });
 
 test('your location can be copied from the top of the computer, however long it is', async ({ page }) => {
@@ -175,7 +190,26 @@ test('your location can be copied from the top of the computer, however long it 
   await expect(heading).toHaveText(shown);
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'About' }).click();
-  await expect(page.getByRole('heading', { name: 'About the library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'About Eutaxia' })).toBeVisible();
   await expect(page.getByTestId('about')).toContainText('WASD');
   expect(errors).toEqual([]);
+});
+
+test('forum posts show their time and scroll beneath a message box that stays put', async ({ page }) => {
+  const at = '2026-12-25T12:34:00.000Z';
+  await page.route('**/api/posts*', (route) => route.fulfill({ json: { more: true, posts: Array.from({ length: 40 }, (_, i) => ({ id: 99 - i, name: `Reader ${i}`, message: `Message ${i}`, at })) } }));
+  await openComputer(page, true);
+  await openForum(page, 'Tester');
+  const first = page.getByRole('listitem').first();
+  await expect(first.locator('time')).toHaveAttribute('datetime', at);
+  await expect(first.locator('time')).toContainText('2026');
+  await expect(page.getByText('Posting as Tester')).toBeVisible();
+  const box = page.getByLabel('Message', { exact: true });
+  const before = await box.boundingBox();
+  const last = page.getByRole('button', { name: 'Older posts' });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expect(first).not.toBeInViewport();
+  expect(await box.boundingBox()).toEqual(before);
+  expect(await page.locator('.computer').evaluate((el) => el.scrollTop)).toBe(0);
 });

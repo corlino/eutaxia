@@ -7,8 +7,7 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .door { background: rgb(0 0 0 / 0.45); }
 .door .play { display: grid; place-items: center; width: 104px; height: 104px; padding: 0; background: rgb(0 0 0 / 0.35); border: 1px solid #857b6f; border-radius: 50%; }
 .door .play:focus-visible { outline: 2px solid #e6dcc6; outline-offset: 3px; }
-.door .settings { position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 28px; font-size: 15px; }
-.door .settings button { padding: 6px; background: none; border: 0; text-decoration: underline; }
+.door .privacy { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); padding: 6px; font-size: 15px; background: none; border: 0; text-decoration: underline; }
 .speaker { position: absolute; left: calc(12px + env(safe-area-inset-left)); top: calc(12px + env(safe-area-inset-top)); z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; opacity: 0.75; filter: drop-shadow(0 0 3px #000); touch-action: manipulation; }
 .game:not(.touch) .speaker:hover, .speaker:focus-visible { opacity: 1; }
 /* The game begins behind this. */
@@ -29,13 +28,13 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .copy button { display: inline-flex; padding: 8px; }
 
 .reader { background: rgb(0 0 0 / 0.75); }
-.cover, .sheet { border: 0; box-shadow: 0 10px 50px #000; box-sizing: border-box; height: min(80vh, 122vw); flex: none; }
-.cover { position: relative; overflow: hidden; aspect-ratio: 0.72; padding: 5vh 5vh 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-radius: 2px 6px 6px 2px; }
+.cover, .sheet { border: 0; box-shadow: 0 10px 50px #000; box-sizing: border-box; height: min(80vh, 106vw); aspect-ratio: 0.9; flex: none; }
+.cover { position: relative; overflow: hidden; padding: 5vh 5vh 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border-radius: 2px 6px 6px 2px; }
 .game .cover .title { position: relative; min-height: 1.4em; font: 400 min(4.6vh, 7vw) / 1.4 'Gelasio', Georgia, serif; letter-spacing: 0.08em; color: #000; white-space: pre; }
 .cover .binding { position: absolute; inset: 0; width: 100%; height: 100%; animation: appear 0.25s; }
 @keyframes appear { from { opacity: 0; } }
 .cover .blot { position: relative; height: 74%; max-width: 100%; margin-bottom: 9%; }
-.sheet { background: #ede6d6; padding: 0 2.6vh; aspect-ratio: 0.9; max-width: 96vw; }
+.sheet { background: #ede6d6; padding: 0 2.6vh; }
 .page-text { margin: 0; text-align: left; font: 10px / 1.35 'DejaVu Mono', Menlo, Consolas, monospace; font-variant-ligatures: none; white-space: pre; }
 .sheet .page-text { font-size: min(1.36vh, 1.85vw); color: #1b1512; }
 .page-text mark { background: #ffb862; color: #1b1512; }
@@ -64,7 +63,7 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .computer button { background: none; border: 1px solid #aebf5e; padding: 7px 14px; }
 .game:not(.touch) .computer button:hover:not(:disabled), .computer button:focus-visible { background: #aebf5e; color: #1f1814; }
 .computer input:not([type='radio']) { background: #14100d; border: 1px solid #aebf5e; padding: 8px 10px; box-sizing: border-box; }
-.computer input::placeholder { color: #7f8b48; }
+.computer input::placeholder, .computer textarea::placeholder { color: #7f8b48; }
 .computer header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid #aebf5e; font-size: 15px; }
 .computer .where { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .computer.home { background: #1f1814 url('./logo/icon.svg?inline') no-repeat center 65% / min(70%, 460px); }
@@ -82,7 +81,6 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .about p, .about ul { margin: 8px 0 0; }
 .about ul { padding-left: 1.4em; }
 .computer .desktop button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 13px; border-color: transparent; }
-.heading .who { margin-left: auto; overflow-wrap: anywhere; }
 .heading { display: flex; gap: 14px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .search fieldset { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .search input[type='radio'] { accent-color: #aebf5e; }
@@ -93,14 +91,24 @@ html, body, #root, .game, .view { height: 100%; margin: 0; background: #000; }
 .hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 .computer textarea { font: inherit; color: inherit; display: block; width: 100%; box-sizing: border-box; background: #14100d; border: 1px solid #aebf5e; padding: 8px 10px; resize: vertical; }
-.forum form { margin-bottom: 22px; }
-.forum form button { margin-top: 10px; }
-.forum ol { list-style: none; margin: 0 0 14px; padding: 0; }
-.forum li { padding: 12px 0; border-top: 1px solid #4f5a2c; }
-.forum li p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The message box stays put and only the posts scroll. */
+.computer.talking { display: flex; flex-direction: column; overflow: hidden; }
+.talking header, .talking .heading, .forum form { flex: none; }
+.talking section, .forum { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.forum form { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding-bottom: 16px; border-bottom: 1px solid #aebf5e; }
+.forum form p { grid-column: 1 / -1; margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.forum [role='status']:not(:empty) { margin: 12px 0 0; }
+.forum [role='status']:empty { margin: 0; }
+.posts { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #7f8b48 transparent; padding: 0 10px 0 0; }
+.posts ol { list-style: none; margin: 0; padding: 0; }
+.posts li { padding: 14px 0; border-bottom: 1px solid #4f5a2c; }
+.posts li div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; }
+.posts strong { overflow-wrap: anywhere; }
+.posts time { color: #8f9d4f; font-size: 14px; }
+.posts li p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.posts > button { margin: 14px 0; }
 .drawing canvas { cursor: crosshair; touch-action: none; }
-.scribing { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; pointer-events: none; }
-.scribing button { pointer-events: auto; background: #2a1a10; border: 1px solid #857b6f; padding: 6px 18px; }
+.finish { position: absolute; right: calc(20px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 68px; height: 68px; padding: 0; background: rgb(0 0 0 / 0.4); border: 1px solid #857b6f; border-radius: 50%; touch-action: manipulation; }
 .unsaved { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); margin: 0; padding: 6px 14px; background: #2a1a10; border: 1px solid #857b6f; }
 
 /* Playing with a finger. The safe areas keep clear of a phone's notch and home bar. */
@@ -108,20 +116,17 @@ html, body { overscroll-behavior: none; }
 body { overflow: hidden; }
 .view, .hud { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .hud { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; pointer-events: none; padding: 0 calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
-.hud p { flex: 1; margin: 0; text-align: center; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+.hud p { position: absolute; left: 20px; right: 20px; bottom: calc(100% + 16px); margin: 0; text-align: center; text-shadow: 0 0 6px #000, 0 0 2px #000; }
 .stick { flex: none; width: 124px; height: 124px; box-sizing: border-box; display: grid; place-items: center; border: 1px solid rgb(230 220 198 / 0.45); border-radius: 50%; background: rgb(0 0 0 / 0.22); pointer-events: auto; touch-action: none; }
 .stick div { width: 52px; height: 52px; border-radius: 50%; background: rgb(230 220 198 / 0.4); pointer-events: none; }
 .keys { flex: none; display: flex; gap: 12px; }
 .keys button { display: grid; place-items: center; width: 68px; height: 68px; padding: 0; border: 1px solid rgb(230 220 198 / 0.45); border-radius: 50%; background: rgb(0 0 0 / 0.22); pointer-events: auto; touch-action: manipulation; }
 .keys button:active { background: rgb(230 220 198 / 0.3); }
 .touch .over { padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
-.touch .scribing { bottom: calc(24px + env(safe-area-inset-bottom)); }
-.touch .scribing button { padding: 12px 30px; }
 .touch .unsaved { top: calc(16px + env(safe-area-inset-top)); width: max-content; max-width: 85%; box-sizing: border-box; }
 .touch .bar button, .touch .bar input { min-height: 44px; box-sizing: border-box; }
 .touch .bar .copy button, .touch .computer .copy button { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
 .touch .copy { user-select: text; -webkit-user-select: text; }
-.touch .door label { padding: 6px 0; }
 /* Large enough to read, moved about with a finger. Tapping still turns the page. */
 .reader.big { display: block; overflow: auto; }
 .big .sheet { width: max-content; max-width: none; height: auto; aspect-ratio: auto; padding: 16px; }
@@ -136,4 +141,10 @@ body { overflow: hidden; }
 }
 @media (max-height: 500px) {
   .computer.home { background-position: center bottom 10px; background-size: auto 40%; }
+  /* Short screens keep as much room as they can for the posts. */
+  .talking header, .talking .heading { padding-bottom: 6px; margin-bottom: 6px; }
+  .talking .heading { padding-bottom: 0; }
+  .forum form { padding-bottom: 8px; }
+  .forum form p { display: none; }
+  .computer .forum textarea { height: 42px; resize: none; }
 }

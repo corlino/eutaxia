@@ -113,16 +113,9 @@ test('posts and codes reach other players, and the hide page removes a post', as
 });
 
 test('a line carries on round a corner, and is saved on both walls', async ({ page }, info) => {
-  // Facing a corner of the room from its middle.
-  await enter(page, `F${FLOORS[info.project.name]! + 60} R1,0`, 'yaw=1.05&pitch=0');
+  // Facing a corner of the room. From further back a stair hides it, and from nearer the line would start beside it.
+  await enter(page, `F${FLOORS[info.project.name]! + 60} R1,0`, 'yaw=1.05&pitch=0&x=-2.34&z=-1.34');
   await expect(page.getByTestId('readout')).toContainText('drawings: 0');
-  await page.keyboard.down('w');
-  // Far enough for the corner to be in reach, however slowly the computer is drawing.
-  await expect.poll(async () => {
-    const [x, , z] = (await page.getByTestId('readout').textContent())!.split('\n')[3]!.split(', ').map(Number);
-    return Math.hypot(x!, z!);
-  }, { intervals: [50] }).toBeGreaterThan(2.1);
-  await page.keyboard.up('w');
   await page.keyboard.press('e');
   await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
   const { width, height } = page.viewportSize()!;
@@ -136,8 +129,8 @@ test('a line carries on round a corner, and is saved on both walls', async ({ pa
   await expect.poll(() => new Set(sent.map((each) => each.surface)).size).toBeGreaterThan(1);
   // Every point has its width, and the line is as thick on one side of the corner as on the other.
   for (const { strokes, widths } of sent) expect(widths.map((each) => each.length * 2)).toEqual(strokes.map((each) => each.length));
-  const corner = sent.map(({ strokes, widths }) => widths.flat()[strokes.flat().findIndex((n, i) => i % 2 === 0 && Math.abs(n) > 1195) / 2]!); // the corner is at 1200
-  expect(corner[0]).toBeGreaterThan(20);
+  const corner = sent.map(({ strokes, widths }) => widths.flat()[strokes.flat().findIndex((n, i) => i % 2 === 0 && Math.abs(n) === 1200) / 2]!);
+  expect(corner[0], JSON.stringify(sent)).toBeGreaterThan(20);
   expect(Math.abs(corner[0]! - corner[1]!)).toBeLessThanOrEqual(1);
 });
 

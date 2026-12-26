@@ -20,12 +20,13 @@ import { Footsteps } from './Footsteps.tsx';
 import { Pace } from './Pace.tsx';
 import { isLit } from './paint.ts';
 import { soundState, wake } from './sound.ts';
+import { titlesWritten } from './spines.ts';
 import { currentRoom, debug, useInterface, world } from './state.ts';
 import './fonts/fonts.css';
 import './game.css';
 
 export function Game() {
-  const { screen, show, dark, calm, setCalm, sound, setSound, touch, setTouch } = useInterface();
+  const { screen, show, dark, sound, setSound, touch, setTouch } = useInterface();
   const [sharpness, setSharpness] = useState(1.5);
   useEffect(() => {
     // Phones start with less distant detail, which hardly shows on a small screen.
@@ -107,9 +108,9 @@ export function Game() {
       {screen.at === 'book' && <Reader key={JSON.stringify(screen.book)} book={screen.book} close={enter} />}
       {screen.at === 'computer' && <Computer room={screen.room} close={enter} />}
       {screen.at === 'scribe' && (
-        <div className="scribing">
-          <button type="button" onClick={enter}>Done</button>
-        </div>
+        <button type="button" className="finish" aria-label="Done" title="Done" onClick={enter}>
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 16l6 6L24 8" /></svg>
+        </button>
       )}
       <Unsaved />
       {screen.at === 'door' && notice && <Notice close={() => setNotice(false)} />}
@@ -118,12 +119,7 @@ export function Game() {
           <button type="button" className="play" aria-label="Play" autoFocus onClick={enter}>
             <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44" fill="currentColor"><path d="M14 8l22 14-22 14z" /></svg>
           </button>
-          <div className="settings">
-            <label>
-              <input type="checkbox" checked={calm} onChange={(event) => setCalm(event.target.checked)} /> Reduce motion
-            </label>
-            <button type="button" onClick={() => setNotice(true)}>Privacy and reporting</button>
-          </div>
+          <button type="button" className="privacy" onClick={() => setNotice(true)}>Privacy and reporting</button>
         </div>
       )}
     </div>
@@ -181,6 +177,7 @@ function Measure({ readout }: { readout: React.RefObject<HTMLPreElement | null> 
       aim ? (aim.kind === 'book' ? `aim: book ${aim.slot}` : 'aim: computer') : 'aim: nothing',
       `drawings: ${marksInView()}`,
       `sound: ${soundState()}`,
+      `titles: ${titlesWritten()}`,
     ].join('\n');
     Object.assign(t, { frames: 0, since: now, slowest: 0 });
   });

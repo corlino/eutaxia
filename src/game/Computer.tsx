@@ -13,7 +13,7 @@ import { computerReady, pressKey, startComputer } from './sound.ts';
 import { travelTo } from './travel.ts';
 import { Forum, useForum } from './Forum.tsx';
 
-const APPS = { search: 'Search', forum: 'Forum', about: 'About the library' } as const;
+const APPS = { search: 'Search', forum: 'Forum', about: 'About Eutaxia' } as const;
 type App = keyof typeof APPS | null;
 
 const START_SECONDS = 2;
@@ -47,7 +47,7 @@ export function Computer({ room, close }: { room: Location; close: () => void })
 
   return (
     <div className="over" role="dialog" aria-label="Computer" onKeyDown={(event) => !event.repeat && pressKey()} onPointerDown={pressKey}>
-      <div className={ready && app === null ? 'computer home' : 'computer'}>
+      <div className={ready && app === null ? 'computer home' : app === 'forum' && name ? 'computer talking' : 'computer'}>
         {ready && (
           <header>
             <span className="where">
@@ -74,11 +74,6 @@ export function Computer({ room, close }: { room: Location; close: () => void })
           <section>
             <div className="heading">
               <h2>{APPS[app]}</h2>
-              {app === 'forum' && name && (
-                <span className="who">
-                  {name} <button type="button" onClick={() => setName('')}>Log out</button>
-                </span>
-              )}
               <button type="button" onClick={() => setApp(null)}>Close</button>
             </div>
             {app === 'about' ? <About /> : app === 'search' ? <Search /> : name ? <Forum name={name} forum={forum} /> : (

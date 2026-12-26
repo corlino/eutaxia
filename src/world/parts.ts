@@ -90,7 +90,10 @@ function stairs(s: Solids, angle: number) {
   const corner = at(angle, STAIR_IN, halfSide(STAIR_IN));
   const legOneEnd = at(angle, STAIR_IN, legToWall(LANDING_FROM));
   const legTwoStart = at(angle + 60, STAIR_IN, legToWall(LANDING_TO));
-  handrail(s, at(angle, STAIR_IN, legToWall(STAIR_START)), RISER, legOneEnd, landing);
+  const foot = at(angle, STAIR_IN, legToWall(STAIR_START));
+  handrail(s, foot, RISER, legOneEnd, landing);
+  // A taller post for the handrail to start from.
+  if (s.level < 2) post(s, foot, at(angle, 0, 1), 0.105, 0, RISER + RAIL_HEIGHT + 0.07, M.walnut);
   if (s.level === 0) {
     handrail(s, legOneEnd, landing, corner, landing);
     s.bar(corner, landing + RAIL_HEIGHT - 0.04, legTwoStart, landing + RAIL_HEIGHT - 0.04, 0.07, 0.06, M.walnut);

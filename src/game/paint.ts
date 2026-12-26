@@ -8,8 +8,10 @@ import pictureUrl from '../light/light.png?url';
 import { BRIGHTEST } from '../world/lightmap.ts';
 import { LOOKS, M } from '../world/materials.ts';
 import { VIEW } from '../world/neighbourhood.ts';
-import { CASE, LANTERN, WALL_IN } from '../world/plan.ts';
+import { BOOK, CASE, LANTERN, WALL_IN } from '../world/plan.ts';
+import { TITLE_LENGTH } from '../engine/constants.ts';
 import { CLOTH_COLOURS, CLOTHS } from '../engine/fingerprints.ts';
+import { LETTERS, SPINE } from './spines.ts';
 
 const colour = (hex: string) => new Color(hex);
 export const PALETTE = CLOTHS.map((cloth) => colour(CLOTH_COLOURS[cloth]));
@@ -107,6 +109,9 @@ varying float vTurn;
   attribute vec2 spine;
   attribute float slot;
   attribute float row;
+  attribute float titled;
+  varying float vSlot;
+  varying float vTitled;
   uniform sampler2D cloths;
   uniform vec3 cloth[3];
   varying vec2 vSpine;
@@ -139,6 +144,9 @@ void main() {
   #endif
   #ifdef BOOKS
     vSpine = spine;
+    vSlot = slot;
+    // Only the front of a book, and only in the player's own room, has its title.
+    vTitled = titled * step(0.6, dot(normal.xz, normalize(position.xz)));
     vColour = cloth[int(texelFetch(cloths, ivec2(int(slot + 0.5), int(row + 0.5)), 0).r * 255.0 + 0.5)];
   #endif
   #ifdef INK
@@ -228,6 +236,31 @@ vec3 sheen(float gloss, vec3 light) {
 #endif
 #ifdef BOOKS
   varying vec2 vSpine;
+  varying float vSlot;
+  varying float vTitled;
+#endif
+#if defined(BOOKS) || defined(ONE_BOOK)
+  uniform sampler2D titles;
+  uniform sampler2D letters;
+  /** How much of a spine's title covers this point. 'along' runs down from the top and 'up' to the right, in metres. */
+  float titleAt(int slot, float along, float up, vec4 change, float distance) {
+    vec2 over = change.xy, rise = change.zw;
+    vec2 last = texelFetch(titles, ivec2(slot, TITLE_LENGTH), 0).rg;
+    if (last.r == 0.0 || distance > SPINE_FAR) return 0.0;
+    float size = SPINE_SIZE * last.g;
+    float from = along - (BOOK_HEIGHT - SPINE_LENGTH) * 0.5;
+    float high = 0.5 + up / size * LETTER_SIZE;
+    if (high < 0.0 || high > 1.0) return 0.0;
+    vec2 dx = vec2(over.x / LETTER_COUNT, rise.x) * LETTER_SIZE / size, dy = vec2(over.y / LETTER_COUNT, rise.y) * LETTER_SIZE / size;
+    float ink = 0.0;
+    for (int i = 0; i < TITLE_LENGTH; i++) {
+      vec2 one = texelFetch(titles, ivec2(slot, i), 0).rg;
+      float letter = floor(one.r * 255.0 + 0.5);
+      float across = ((from - one.g * SPINE_LENGTH) / size + LETTER_PAD) * LETTER_SIZE;
+      if (letter < LETTER_COUNT && across > 0.0 && across < 1.0) ink = max(ink, textureGrad(letters, vec2((letter + across) / LETTER_COUNT, high), dx, dy).r);
+    }
+    return ink * last.r * (1.0 - smoothstep(SPINE_NEAR, SPINE_FAR, distance));
+  }
 #endif
 #if defined(BOOKS) || defined(INK)
   varying vec3 vColour;
@@ -238,6 +271,7 @@ vec3 sheen(float gloss, vec3 light) {
 #ifdef ONE_BOOK
   uniform vec3 one;
   uniform vec2 oneLight;
+  uniform float oneSlot;
 #endif
 
 void main() {
@@ -299,10 +333,19 @@ void main() {
   #ifdef BOOKS
     colour = vColour * (0.92 + 0.16 * texture2D(clouds, vLocal.xy * 1.3 + vLocal.z).g) * (1.0 - 0.4 * pow(abs(vSpine.x), 6.0));
     light *= vSpine.y;
+    // Worked out for every point, since a graphics card can only compare neighbours outside an if.
+    float rightward = -vSpine.x * BOOK_WIDTH * 0.5;
+    vec4 change = vec4(-dFdx(vLocal.y), -dFdy(vLocal.y), dFdx(rightward), dFdy(rightward));
+    if (vTitled > 0.5) {
+      float shelf = fract((vLocal.y - CASE.y - CASE_BOARD) / CASE.z) * CASE.z;
+      colour *= 1.0 - SPINE_INK * titleAt(int(vSlot + 0.5), BOOK_HEIGHT - shelf, rightward, change, distance);
+    }
   #endif
   #ifdef ONE_BOOK
     colour = one * (1.0 - 0.35 * pow(abs(vLocal.x) / (BOOK_WIDTH * 0.5), 6.0) * step(0.5, vNormal.z));
     light *= vNormal.z > 0.5 ? 1.0 : 0.6;
+    vec4 change = vec4(-dFdx(vLocal.y), -dFdy(vLocal.y), dFdx(vLocal.x), dFdy(vLocal.x));
+    if (vNormal.z > 0.5) colour *= 1.0 - SPINE_INK * titleAt(int(oneSlot + 0.5), BOOK_HEIGHT * 0.5 - vLocal.y, vLocal.x, change, distance);
   #endif
   #ifdef INK
     colour = vColour;
@@ -323,6 +366,18 @@ const DEFINES = {
   INSIDE: number(WALL_IN + 0.2),
   LAMP: `vec3(${number(LANTERN.out)}, ${number(LANTERN.along)}, ${number((LANTERN.low + LANTERN.high) / 2)})`,
   CASE: `vec3(${number(CASE.half)}, ${number(CASE.bottom)}, ${number(CASE.pitch)})`,
+  CASE_BOARD: number(CASE.board),
+  BOOK_HEIGHT: number(BOOK.height),
+  TITLE_LENGTH,
+  SPINE_NEAR: number(SPINE.near),
+  SPINE_FAR: number(SPINE.far),
+  SPINE_SIZE: number(SPINE.size),
+  SPINE_LENGTH: number(SPINE.length),
+  /** How strongly titles show on the spines. */
+  SPINE_INK: number(0.45),
+  LETTER_COUNT: number(LETTERS.count),
+  LETTER_SIZE: number(LETTERS.size / LETTERS.square),
+  LETTER_PAD: number(LETTERS.pad),
   BOOK_WIDTH: number((CASE.half * 2) / 32),
 };
 

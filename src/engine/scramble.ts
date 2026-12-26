@@ -13,7 +13,7 @@ const ROUNDS = 4;
 export const TEXT_KEY = 0x54455854;
 export const TITLE_KEY = 0x5449544c;
 
-function finish(h: number): number {
+export function finish(h: number): number {
   h ^= h >>> 16;
   h = Math.imul(h, 0x85ebca6b);
   h ^= h >>> 13;

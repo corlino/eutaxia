@@ -22,7 +22,11 @@ export function pageText(book: BookText, page: number): string {
 }
 
 export function bookTitle(room: Room, slot: number): string {
-  const d = scramble(toBookNumber(room, slot), TITLE_KEY);
+  return readTitle(scramble(toBookNumber(room, slot), TITLE_KEY));
+}
+
+/** Reads a title from its first forty digits. */
+export function readTitle(d: Uint8Array): string {
   let out = '';
   for (let i = 0; i < TITLE_LENGTH; i++) {
     let v = 0;

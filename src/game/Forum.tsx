@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LIMITS, type Post } from '../../server/shared.ts';
 import { api } from './api.ts';
 
@@ -57,31 +57,39 @@ export function useForum(loggedIn: boolean) {
   };
 }
 
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 export function Forum({ name, forum }: { name: string; forum: ReturnType<typeof useForum> }) {
   const [message, setMessage] = useState('');
+  const posts = useRef<HTMLDivElement>(null);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (message.trim() && (await forum.write(name, message))) setMessage('');
+    if (!message.trim() || !(await forum.write(name, message))) return;
+    setMessage('');
+    posts.current?.scrollTo(0, 0); // where the new post is
   };
   return (
     <div className="forum">
       <form onSubmit={(event) => void submit(event)}>
-        <label>
-          Message
-          <textarea rows={3} maxLength={LIMITS.messageLength} value={message} onChange={(event) => setMessage(event.target.value)} />
-        </label>
+        <p>Posting as <strong>{name}</strong></p>
+        <textarea aria-label="Message" placeholder="Write a message" rows={2} maxLength={LIMITS.messageLength} value={message} onChange={(event) => setMessage(event.target.value)} />
         <button disabled={forum.busy || !message.trim()}>Post</button>
       </form>
       <p role="status">{forum.problem || (forum.busy ? 'Loading…' : forum.posts.length ? '' : 'Nobody has posted yet.')}</p>
-      <ol>
-        {forum.posts.map((post) => (
-          <li key={post.id}>
-            <strong>{post.name}</strong>
-            <p>{post.message}</p>
-          </li>
-        ))}
-      </ol>
-      {forum.more && <button type="button" disabled={forum.busy} onClick={() => void forum.older()}>Older posts</button>}
+      <div className="posts" ref={posts} role="region" aria-label="Posts" tabIndex={0}>
+        <ol>
+          {forum.posts.map((post) => (
+            <li key={post.id}>
+              <div>
+                <strong>{post.name}</strong>
+                <time dateTime={post.at}>{WHEN.format(new Date(post.at))}</time>
+              </div>
+              <p>{post.message}</p>
+            </li>
+          ))}
+        </ol>
+        {forum.more && <button type="button" disabled={forum.busy} onClick={() => void forum.older()}>Older posts</button>}
+      </div>
     </div>
   );
 }

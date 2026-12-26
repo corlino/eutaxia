@@ -59,6 +59,8 @@ The rest of the recommended stack stands.
 
 Everything uses whole-number arithmetic only, so all browsers agree.
 
+**Titles on spines** show faintly on books within about 3.5 m. `src/engine/titles.ts` reads the same titles as opening a book, many times faster, in a worker of its own (`src/worker/titles.worker.ts`), a few at a time from where the player is looking. `src/game/spines.ts` keeps them for the last 24 rooms. `SPINE_INK` in `src/game/paint.ts` sets how strongly they show.
+
 > **World freeze.** Once anyone draws or shares a location, this formula can never change without breaking every saved mark. **Locked on 24 December 2026.** `src/engine/golden.json` holds known books, titles, inkblots and searches. `src/world/frozen.json` holds where drawings sit on each surface, where each book stands, how rooms join and where saved codes lead. If a freeze test fails, undo the change that caused it, never the known answers.
 
 ### Short codes need more than "phrase + seed"
@@ -93,7 +95,7 @@ The game tracks origin and steps for the whole session. Short addresses copy as 
 
 ### Controls
 
-WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen, or to pause and free the mouse. Paused, there is a play button in the middle, with Reduce motion and Privacy and reporting at the bottom. Walking speed is about 3.6 m/s. 
+WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe, Esc to leave a screen, or to pause and free the mouse. Paused, there is a play button in the middle, with Privacy and reporting at the bottom. Walking speed is about 3.6 m/s. 
 
 **On a phone or tablet:** a see-through joystick at the bottom left walks, faster the further it is pushed. Dragging anywhere else looks around, tapping a book or computer opens it, and round buttons at the bottom right, a pencil and three lines, draw and pause. There is no jump. These appear for anyone using a finger (`src/game/Touch.tsx`). A tall screen gets a taller view so it is not like looking through a slot, books can be zoomed, and phones start with less distant detail. Added to a home screen, the library opens without the browser around it (`public/manifest.webmanifest` and the tags in `index.html`).
 
@@ -101,7 +103,7 @@ WASD or arrows to walk, mouse to look, Space to jump, click to use, E to scribe,
 
 **Nearby places are reached directly** (changed after a playtest, 24 December 2026). If walking there at speed takes about 12 seconds or less, the player takes the quickest real route, with no fade and no random turns: `direct` in `src/world/route.ts`. That covers about 4 floors up or down, or a few rooms across. Flat ground is taken at 5 times walking pace and stairs at 1.7 times, and the view never turns faster than 230 degrees a second, because full speed (30 m/s) spins the view on stairs.
 
-**Everywhere else**, follow the six steps in the rules. Both halves follow planned routes along real floors, bridges and stairs (`src/world/route.ts`). The arrival route is worked out backward from the book, so it always ends in exactly the right place. Prepare the destination during the fade. Add a **reduced motion** setting that uses only the fade, since 10× speed with no control will make some people sick.
+**Everywhere else**, follow the six steps in the rules. Both halves follow planned routes along real floors, bridges and stairs (`src/world/route.ts`). The arrival route is worked out backward from the book, so it always ends in exactly the right place. Prepare the destination during the fade. Where the device asks for **reduced motion**, use only the fade, since 10× speed with no control will make some people sick.
 
 ## 5. Rendering
 
@@ -125,7 +127,7 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 
 ## 6. Computers, books and scribing
 
-**Computer:** a loading bar fills for 2 seconds under the Eutaxia logo (`src/game/logo/`), then the desktop opens with Search, Forum and About, which explains the library and its controls (`src/game/About.tsx`). "You are here" is always visible, with a copy button: long addresses are shortened on screen, so they are copied as a code. Only the forum asks for a login name. Three search fields: text, title, and address or code. Lowercase input is converted to capitals. Phrases are limited to one page (3,200 characters). Long addresses show their first and last digits.
+**Computer:** a loading bar fills for 2 seconds under the Eutaxia logo (`src/game/logo/`), then the desktop opens with Search, Forum and About, which explains the library and its controls (`src/game/About.tsx`). "You are here" is always visible, with a copy button: long addresses are shortened on screen, so they are copied as a code. Only the forum asks for a login name. Its message box stays at the top while the posts, each with its date and time, scroll beneath. Three search fields: text, title, and address or code. Lowercase input is converted to capitals. Phrases are limited to one page (3,200 characters). Long addresses show their first and last digits.
 
 **Book:** slides out when aimed at, then cover (page 0), then pages 1 to 410. Left and right arrows stand either side of the book, or beside the page number on a narrow screen. The arrow keys and a click on the page also turn it. Generate the text in a Web Worker as soon as the cover opens, so page 1 is ready on the next click. Add a "go to page" control: reaching page 212 by clicking is not reasonable, and search results depend on it.
 

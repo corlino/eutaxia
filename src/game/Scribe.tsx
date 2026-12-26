@@ -33,7 +33,7 @@ interface Piece {
 /**
  * Press E facing a surface to stand still and draw with the mouse. Lines carry on round corners and
  * over edges onto whatever else can be drawn on. Pressing E again, Esc or
- * Done finishes, which saves the marks for good.
+ * the check mark finishes, which saves the marks for good.
  */
 export function Scribe() {
   const camera = useThree((state) => state.camera);

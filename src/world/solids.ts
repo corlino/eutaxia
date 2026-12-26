@@ -71,8 +71,14 @@ export class Solids {
   }
 
   /** A convex outline seen from above, raised between two heights. `ends` picks the flat faces to include, and lays paving square to the longest side if `aligned`. */
-  prism(outline: readonly Point[], low: number, high: number, material: Material, ends: { top?: boolean; bottom?: boolean; aligned?: boolean } = {}) {
+  prism(shape: readonly Point[], low: number, high: number, material: Material, ends: { top?: boolean; bottom?: boolean; aligned?: boolean } = {}) {
     const { top = true, bottom = true, aligned = false } = ends;
+    // Blocks cut off at a corner can have two corners in one place, which would leave no way to tell which side is out.
+    const outline = shape.filter(([x, z], i) => {
+      const [nx, nz] = shape[(i + 1) % shape.length]!;
+      return Math.hypot(nx - x, nz - z) > 1e-6;
+    });
+    if (outline.length < 3) return;
     let area = 0;
     let longest = 0;
     let run: Flat = [1, 0];
@@ -163,7 +169,7 @@ export class Solids {
     }
   }
 
-  /** A flat-sided drum that can narrow toward the top. */
+  /** A flat-sided drum that can narrow toward the top. `ends` as for a prism. */
   drum(x: number, z: number, sides: number, lowRadius: number, highRadius: number, low: number, high: number, material: Material, ends: { top?: boolean; bottom?: boolean } = {}) {
     const point = (i: number, radius: number): Point => {
       const turn = ((i + 0.5) / sides) * Math.PI * 2;
@@ -176,6 +182,13 @@ export class Solids {
       const n = cross(minus(corners[1]!, corners[0]!), minus(corners[3]!, corners[0]!));
       const size = Math.hypot(...n) * (n[0] * (a[0] + b[0] - 2 * x) + n[2] * (a[1] + b[1] - 2 * z) < 0 ? -1 : 1);
       this.face(corners, [n[0] / size, n[1] / size, n[2] / size], material, [[0, low], [0.1, low], [0.1, high], [0, high]]);
+    }
+    for (const [wanted, radius, y, up] of [[ends.top ?? true, highRadius, high, 1], [ends.bottom ?? true, lowRadius, low, -1]] as const) {
+      if (!wanted) continue;
+      for (let i = 1; i < sides - 1; i++) {
+        const three = [point(0, radius), point(i, radius), point(i + 1, radius)];
+        this.face(three.map(([px, pz]) => [px, y, pz]), [0, up, 0], material, three);
+      }
     }
   }
 }
