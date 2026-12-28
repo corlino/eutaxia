@@ -2,7 +2,7 @@ import type { Surface } from '../../server/shared.ts';
 import { DOORWAYS, typeOf } from '../engine/rooms.ts';
 import {
   against, ARCH, archTop, at, BALCONY, BANDS, bracketBeams, BRACKETS, CASE, CASING, CEILING, CEILING_BEAM, COLUMN, COLUMN_DISTANCE, COMPUTER, CORE, CORNICE, DESK, DOOR_ANGLES, DOOR_HALF,
-  DOOR_HEIGHT, DRUMS, FRAME_DEPTH, GATEWAY_HALF, halfSide, KEYS, LANDING_TO, LANTERN, LEG, RISER, SPACING, STAIR_END, STAIR_IN, STAR, stepAt, STEPS, STOREY, TREAD_THICKNESS,
+  DOOR_HEIGHT, DRUMS, FRAME_DEPTH, GATEWAY_HALF, halfSide, KEYS, LANDING_TO, LANTERN, LEG, RISER, SLAB, SPACING, STAIR_END, STAIR_IN, STAR, stepAt, STEPS, STOREY, TREAD_THICKNESS,
   WALL_ANGLES, WALL_IN, WALL_OUT,
 } from './plan.ts';
 import { signOf, type Walker } from './walk.ts';
@@ -11,7 +11,7 @@ import { signOf, type Walker } from './walk.ts';
  * Where players can draw: walls, floors (with balconies and bridges), ceilings and desks, on top and round the sides. Outside,
  * that is the bare stone and the front of the carved arches, not the bookcases or the lanterns.
  * A place on a surface is two numbers in metres, `u` and `v`:
- *   walls    along the wall, height
+ *   walls    along the wall, height. Below 0 is the edge of the floor, which shows where stairs come up through it
  *   bridges  distance from the centre of the "+" room that owns it, sideways
  *   the sides of a desk   x or z, height
  *   others   x, z
@@ -210,6 +210,15 @@ function solidAt(x: number, y: number, z: number, isolated: boolean): boolean {
   return Math.abs(x) < COMPUTER.halfWidth && Math.abs(z) < COMPUTER.halfDepth && y > COMPUTER.bottom && y < COMPUTER.top;
 }
 
+/** Whether something solid fills this place, which may be above or below the room: the floors between, and whatever is in the rooms past them. */
+function blockedAt(x: number, y: number, z: number, isolated: boolean): boolean {
+  if (solidAt(x, y, z, isolated)) return true;
+  // The rooms above and below are turned half way round.
+  if (y > CEILING) return (y < STOREY && !DOOR_ANGLES.some((angle) => inStrip(angle, x, z))) || solidAt(-x, y - STOREY, -z, false);
+  if (y < 0) return (y > -SLAB && !WALL_ANGLES.some((angle) => inStrip(angle, x, z))) || solidAt(-x, y + STOREY, -z, false);
+  return false;
+}
+
 /**
  * The drawable spot a line of sight lands on, or null if it is out of reach or cannot be drawn on.
  * `drawing` is for a player who has already started.
@@ -254,8 +263,16 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
     const p = point(meets);
     const { along } = against(ANGLES[side]!, p.x, p.z);
     const angle = ANGLES[side]!;
-    if (!inDoorway(angle, along, p.y)) {
-      const drawable = p.y > 0 && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(standsOut(angle, along, p.y) || inBookcase(angle, along, p.y)));
+    // Up or down a stairwell, the wall carries on into the next room. The edge of a floor belongs to the wall above it.
+    const past = !inside ? 0 : p.y >= CEILING ? 1 : p.y <= -SLAB ? -1 : 0;
+    const beyond = (side + 3) % 6;
+    const height = p.y - past * STOREY;
+    if (past) {
+      // Only the rooms directly above and below the player show their drawings.
+      const open = up + past <= 1 && height > -SLAB && height < CEILING && !inDoorway(ANGLES[beyond]!, along, height) && !inCasing(ANGLES[beyond]!, along, height);
+      offer(meets, open ? { surface: `wall-${beyond}` as Surface, room: { ...here, floor: up + past }, u: along, v: height } : null);
+    } else if (!inDoorway(angle, along, p.y)) {
+      const drawable = p.y > (inside ? -SLAB : 0) && p.y < CEILING && (inside ? !inCasing(angle, along, p.y) : !(standsOut(angle, along, p.y) || inBookcase(angle, along, p.y)));
       offer(meets, drawable ? { surface: `${inside ? 'wall' : 'outer'}-${side}` as Surface, room: here, u: along, v: p.y } : null);
     }
   }
@@ -309,7 +326,8 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
         (reach > STAIR_IN - CEILING_BEAM.depth && reach < STAIR_IN) || Math.hypot(p.x, p.z) < 0.26 || out > BALCONY - 0.18 ||
         (out > WALL_OUT && out < WALL_OUT + BANDS.limestone)
       );
-      offer(t, well || under || covered ? null : { surface: down ? 'floor' : 'ceiling', room: here, u: p.x, v: p.z });
+      // From inside, a well is open to the wall behind it.
+      if (!(well && inside)) offer(t, well || under || covered ? null : { surface: down ? 'floor' : 'ceiling', room: here, u: p.x, v: p.z });
     } else if (down && doorway && !isolated && reach < SPACING - BALCONY) {
       const door = (DOOR_ANGLES as readonly number[]).indexOf(ANGLES[facing]!);
       const { along } = outs[facing]!;
@@ -328,7 +346,7 @@ export function spotAt(w: Walker, eye: Vec, look: Vec, drawing = false): Spot | 
   if (toTimber(e, d) < nearest) return null;
   for (let t = 0.05; t < nearest - 0.03; t += 0.025) {
     const p = point(t);
-    if (solidAt(p.x, p.y, p.z, isolated)) return null;
+    if (inside ? blockedAt(p.x, p.y, p.z, isolated) : solidAt(p.x, p.y, p.z, isolated)) return null;
   }
   return found;
 }

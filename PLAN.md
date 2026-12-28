@@ -136,6 +136,7 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 Two gaps in the rules that I've filled:
 
 - **Who owns a bridge?** It touches two rooms. Every bridge joins two rooms facing opposite ways, so it always belongs to the one with the "+" facing.
+- **Who owns the wall of a stairwell?** Each room owns its own walls, and the edge of its floor that shows beside the stairs counts as the bottom of its wall (heights from -0.3 m to 0). So a line can run from one storey to the next without a break.
 - **Who owns a balcony ceiling?** The room you are standing in, not the one above.
 
 ## 7. Saved data and API

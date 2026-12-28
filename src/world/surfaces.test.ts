@@ -3,7 +3,7 @@ import { drawingSchema, LIMITS, SURFACES } from '../../server/shared.ts';
 import { generator } from '../engine/random.ts';
 import { facingOf, kindAfter, typeOf, type RoomKind } from '../engine/rooms.ts';
 import { offset } from './neighbourhood.ts';
-import { archTop, at, BALCONY, CASING, CEILING, DOOR_HALF, FRAME_DEPTH, LANTERN, SPACING, STAIR_IN, WALL_IN, WALL_OUT } from './plan.ts';
+import { archTop, at, BALCONY, CASING, CEILING, DOOR_HALF, FRAME_DEPTH, LANTERN, LANDING_STEP, LANDING_TO, legToWall, RISER, SPACING, STAIR_END, STAIR_IN, stepAt, STEPS, STOREY, TREAD, TREAD_THICKNESS, WALL_ANGLES, WALL_IN, WALL_OUT } from './plan.ts';
 import { addInk, inParts, noInk, simplify, toUnits } from './strokes.ts';
 import { normalOf, onSurface, spotAt } from './surfaces.ts';
 import { trace } from './trace.ts';
@@ -123,6 +123,51 @@ describe('surfaces for drawing', () => {
     expect(see(ISOLATED, [0, 1], [0, 0.9, 0])).toBeNull();
     expect(see(PLUS, at(60, 2.7, 0), flat(at(60, 5.2, 0), 0))).toBeNull();
     expect(see(PLUS, [0, 0], flat(at(0, WALL_IN, 1.8), 1.5))).toBeNull();
+  });
+  it('carry on up the wall beside the stairs, over the edge of the floor above', () => {
+    for (const kind of [PLUS, { remainder: 1, odd: true }, ISOLATED]) for (const flight of [0, 1, 2]) {
+      const angle = WALL_ANGLES[flight]! + 60;
+      const s = facingOf(kind) === '+' ? 1 : -1;
+      let lines = 0;
+      for (let step = LANDING_STEP + 1; step < STEPS; step++) {
+        const position = LANDING_TO + (step - LANDING_STEP - 0.5) * TREAD;
+        const from = at(angle, STAIR_IN + 0.4, legToWall(position));
+        const eye = { x: from[0] * s, y: step * RISER + EYE_HEIGHT, z: from[1] * s };
+        // Down the wall on either side of the floor's edge, a centimetre at a time. Not at the well's own ends, or behind the steps.
+        for (const ahead of [0, 0.5, 1]) {
+          if (position + ahead > STAIR_END - 0.05) continue;
+          const seen = new Set<string>();
+          // The next flight up climbs the same wall, and hides what is above its steps.
+          const [ax, az] = at(angle, WALL_IN - 0.01, legToWall(position + ahead));
+          const above = stepAt(WALL_ANGLES.indexOf(((angle + 180) % 360) as 60), -ax, -az) * RISER - TREAD_THICKNESS;
+          for (let y = STOREY + Math.min(0.4, above - 0.05); y > CEILING - 0.3; y -= 0.01) {
+            const [x, z] = at(angle, WALL_IN, legToWall(position + ahead));
+            const low = stepAt(flight, ...at(angle, WALL_IN - 0.01, legToWall(position + ahead))) * RISER;
+            if (y < low + 0.05) break;
+            if (Math.abs(y - CEILING) < 0.001) continue; // either room will do, exactly on the line
+            const d = [x * s - eye.x, y - eye.y, z * s - eye.z] as const;
+            const l = Math.hypot(...d);
+            if (l > 4.9) continue;
+            const spot = spotAt({ ...newWalker(kind), x: eye.x, z: eye.z }, eye, { x: d[0] / l, y: d[1] / l, z: d[2] / l }, true);
+            if (!spot) throw new Error(`nothing at height ${y} from step ${step} of flight ${flight}`);
+            const upstairs = y > CEILING + 1e-9;
+            expect(spot.room).toEqual({ floor: upstairs ? 1 : 0, q: 0, r: 0 });
+            // The edge of the floor is part of the wall above it, so one line covers both.
+            expect(spot.v).toBeCloseTo(upstairs ? y - STOREY : y, 6);
+            const [px, , pz] = onSurface(spot.surface, spot.u, spot.v);
+            const turn = upstairs ? -s : s;
+            expect(Math.hypot(px * turn - x * s, pz * turn - z * s)).toBeLessThan(0.006);
+            seen.add(spot.surface);
+          }
+          if (seen.size === 2) lines++;
+        }
+      }
+      expect(lines).toBeGreaterThan(5);
+    }
+    // From the floor, the steps hide the wall down the well. Elsewhere the floor itself does.
+    const down = (angle: number, along: number, y: number) => see(PLUS, at(angle, STAIR_IN - 0.1, along), flat(at(angle, WALL_IN, along), y));
+    for (const y of [-0.15, -0.6]) expect(down(60, 0, y)).toBeNull();
+    expect(down(0, 1.6, -0.15)?.surface).toBe('floor');
   });
   it('a bridge is the same place from both ends', () => {
     for (const kind of kinds.filter((k) => typeOf(k) === 'bridged')) for (const [door, angle] of [0, 240, 120].entries()) {
