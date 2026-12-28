@@ -75,11 +75,32 @@ function make(): Kit {
 
 const toward = (value: AudioParam, target: number, seconds: number) => value.setTargetAtTime(target, kit!.context.currentTime, seconds);
 
+/**
+ * Phones stop the sound for a call, a locked screen or another app, and may not start it again themselves. So it rests
+ * while the game is hidden, and comes back with the game or, where the browser insists on a touch, with the next one.
+ */
+function keepAwake(context: AudioContext) {
+  const revive = () => {
+    if (wanted && !document.hidden && context.state !== 'running') void context.resume().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) void context.suspend().catch(() => {});
+    else revive();
+  });
+  for (const event of ['touchend', 'click', 'keydown']) window.addEventListener(event, revive, { capture: true, passive: true });
+}
+
+/** An iPhone's silent switch mutes web pages unless they say they are playing media. Given up again when muted, so other apps' music can play. */
+function claimSpeaker(on: boolean) {
+  const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+  if (audioSession) audioSession.type = on ? 'playback' : 'auto';
+}
+
 /** Browsers allow sound only after a click or a key, so this is called from one. Does nothing until sound is wanted. */
 export function wake() {
   if (!kit && !wanted) return;
   try {
-    kit ??= make();
+    if (!kit) keepAwake((kit = make()).context);
     void kit.context.resume().catch(() => {});
     toward(kit.master.gain, wanted ? VOLUME : 0, 0.4);
   } catch (error) {
@@ -89,6 +110,7 @@ export function wake() {
 
 export function setSound(on: boolean) {
   wanted = on;
+  claimSpeaker(on);
   if (kit) toward(kit.master.gain, on ? VOLUME : 0, 0.1);
 }
 export const soundState = () => (kit ? `${kit.context.state}, ${wanted ? 'on' : 'off'}` : 'not started');

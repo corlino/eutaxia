@@ -100,3 +100,40 @@ test('it can be added to a home screen', async ({ page, request }) => {
   const pictures = [...manifest.icons.map(({ src }) => src), (await page.locator('link[rel=apple-touch-icon]').getAttribute('href'))!];
   for (const src of pictures) expect((await request.get(src)).headers()['content-type']).toBe('image/png');
 });
+
+test('sound on a phone ignores the silent switch, and comes back after an interruption', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Stands in for an iPhone's setting, and keeps hold of the game's sound so the test can interrupt it.
+    Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } });
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      constructor() {
+        super();
+        Object.assign(window, { heard: this });
+      }
+    };
+  });
+  const errors = await enter(page, 'F503 R1,0');
+  const readout = page.getByTestId('readout');
+  const session = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
+  expect(await session()).toBe('auto');
+  await page.getByRole('button', { name: 'Turn on sound' }).tap();
+  await expect(readout).toContainText('sound: running, on');
+  expect(await session()).toBe('playback');
+  await page.evaluate(() => (window as unknown as { heard: AudioContext }).heard.suspend());
+  await expect(readout).toContainText('sound: suspended, on');
+  await page.touchscreen.tap(200, 300);
+  await expect(readout).toContainText('sound: running, on');
+  // Hidden, it rests. Shown again, it carries on.
+  const hide = (hidden: boolean) => page.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await hide(true);
+  await expect(readout).toContainText('sound: suspended, on');
+  await hide(false);
+  await expect(readout).toContainText('sound: running, on');
+  await page.getByRole('button', { name: 'Mute sound' }).tap();
+  expect(await session()).toBe('auto');
+  expect(errors).toEqual([]);
+});

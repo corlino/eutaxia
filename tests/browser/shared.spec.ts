@@ -155,15 +155,16 @@ test('drawings show on other towers, floors away, without asking for the same ro
 });
 
 test('a crowded room still shows every drawing', async ({ page, request }, info) => {
-  const floor = FLOORS[info.project.name]! + 80;
+  const floor = FLOORS[info.project.name]! + 80 + info.repeatEachIndex * 1000;
   await enter(page, `F${floor} R1,0`);
   await expect(page.getByTestId('readout')).toContainText('drawings: 0');
   // Learn the room's saved name from the game's own requests, then fill the rooms in view past one reply.
-  const asked = page.waitForRequest((each) => each.url().includes('/api/drawings?rooms='));
+  // Requests for rooms far off have `after`, and one from the first visit can still be on its way.
+  const asked = page.waitForRequest((each) => each.url().includes('/api/drawings?rooms=') && !each.url().includes('&after='));
   await page.reload();
   const [first, second] = new URL((await asked).url()).searchParams.get('rooms')!.split(',');
   for (let i = 0; i < 101; i++) {
-    const reply = await request.post('/api/drawings', { headers: { 'x-real-ip': `${info.project.name}-${i % 2}` }, data: { room: i % 2 ? first : second, surface: 'floor', strokes: [[i, 0, i, 200]] } });
+    const reply = await request.post('/api/drawings', { headers: { 'x-real-ip': `${info.project.name}-${info.repeatEachIndex}-${i % 2}` }, data: { room: i % 2 ? first : second, surface: 'floor', strokes: [[i, 0, i, 200]] } });
     expect(reply.status()).toBe(201);
   }
   await page.reload();

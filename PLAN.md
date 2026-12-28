@@ -123,7 +123,7 @@ About 840 rooms, or 560,000 books, fall within the 70 m view, so detail drops wi
 - **Slow computers:** if the frame rate stays under 40, `src/game/Pace.tsx` lowers sharpness first, then distant detail. Target: 60 fps on a recent laptop, 30 fps on a five-year-old one with integrated graphics.
 - **Differences from the art boards:** the arch stands out from the wall instead of the wall being set back inside it, and the pale strips beside each arch are left out. Both keep more bare stone for drawing.
 
-**Sound** is made in the browser by `src/game/sound.ts`, with no audio files: hard footsteps on cold concrete that echo outside and quicken to a run in fast travel (at most 4.4 a second), a low wind in the void, a faint lantern hum indoors, books, pages, the computer and drawing. It is off on every visit until the player clicks the speaker in the top left.
+**Sound** is made in the browser by `src/game/sound.ts`, with no audio files: hard footsteps on cold concrete that echo outside and quicken to a run in fast travel (at most 4.4 a second), a low wind in the void, a faint lantern hum indoors, books, pages, the computer and drawing. It is off on every visit until the player clicks the speaker in the top left. Once on, it plays on an iPhone even with the silent switch on, rests while the game is hidden, and comes back afterwards.
 
 ## 6. Computers, books and scribing
 
