@@ -1,14 +1,14 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
-import { BufferGeometry, Group, Mesh, Vector3 } from 'three';
+import { Group, Mesh, Vector3, type BufferGeometry } from 'three';
 import type { Surface } from '../../server/shared.ts';
 import { facingOf, kindAfter, typeOf } from '../engine/rooms.ts';
 import { offset } from '../world/neighbourhood.ts';
 import { bend, finish, liftNib, moveNib, pressNib, taper, type Nib, type Placed, type Press } from '../world/nib.ts';
-import { addInk, noInk, simplify, toUnits, type Lines } from '../world/strokes.ts';
+import { simplify, toUnits, type Lines } from '../world/strokes.ts';
 import { isWall, spotAt, type Spot } from '../world/surfaces.ts';
 import { trace, type Touch } from '../world/trace.ts';
-import { fillInk } from './Drawings.tsx';
+import { LiveInk, type LiveStroke } from './liveInk.ts';
 import { addMine, roomNames } from './marks.ts';
 import { captureMouse, releaseMouse } from './mouse.ts';
 import { inkMaterial } from './paint.ts';
@@ -24,10 +24,9 @@ type Mark = Pick<Placed, 'travelled' | 'width'>;
 /** What has been drawn in one room since the player started. A line can cross into the next. */
 interface Piece {
   mesh: Mesh<BufferGeometry>;
-  isolated: boolean;
+  ink: LiveInk;
   name: Promise<string>;
   lines: Map<Surface, Required<Lines>>;
-  changed: boolean;
 }
 
 /**
@@ -64,7 +63,7 @@ export function Scribe() {
     const { origin, steps } = currentRoom();
     const { kind } = world.walker;
     const pieces = new Map<string, Piece>();
-    let current: { stroke: number[]; widths: number[]; last: [number, number]; mark: Mark } | null = null;
+    let current: LiveStroke & { piece: Piece; last: [number, number]; mark: Mark } | null = null;
     /** Where the line has got to, which follows a little behind the hand. */
     let before: { touch: Touch; mark: Mark; nib: Nib } | null = null;
     /** Every point since the mouse went down, across all surfaces, so the end can taper once it is known. */
@@ -77,15 +76,16 @@ export function Scribe() {
       const id = `${room.floor},${room.q},${room.r}`;
       const known = pieces.get(id);
       if (known) return known;
-      const mesh = new Mesh(new BufferGeometry(), inkMaterial);
+      const there = kindAfter(kind, room.floor, room.q, room.r);
+      const ink = new LiveInk(typeOf(there) === 'isolated');
+      const mesh = new Mesh(ink.geometry, inkMaterial);
       mesh.frustumCulled = false;
       const centre = offset(room.floor, room.q, room.r);
       mesh.position.set(centre.x, centre.y, centre.z);
-      const there = kindAfter(kind, room.floor, room.q, room.r);
       mesh.rotation.y = facingOf(there) === '+' ? 0 : Math.PI;
       const name = nameOf(room);
       name.catch(() => {}); // reported when saving
-      const piece = { mesh, isolated: typeOf(there) === 'isolated', name, lines: new Map(), changed: true };
+      const piece = { mesh, ink, name, lines: new Map() };
       pieces.set(id, piece);
       fresh.add(mesh);
       return piece;
@@ -105,17 +105,17 @@ export function Scribe() {
       if (current) {
         const { stroke, last } = current;
         if (stroke.at(-2) !== last[0] || stroke.at(-1) !== last[1]) add(...last);
+        redraw();
       }
       current = null;
     };
     const join = (spot: Spot, mark: Mark) => {
       const at: [number, number] = [toUnits(spot.u), toUnits(spot.v)];
       const piece = pieceFor(spot);
-      piece.changed = true;
       if (!current) {
         let lines = piece.lines.get(spot.surface);
         if (!lines) piece.lines.set(spot.surface, lines = { strokes: [], widths: [] });
-        current = { stroke: [], widths: [], last: at, mark };
+        current = { surface: spot.surface, stroke: [], widths: [], piece, last: at, mark };
         lines.strokes.push(current.stroke);
         lines.widths.push(current.widths);
         add(...at);
@@ -146,16 +146,12 @@ export function Scribe() {
       before!.nib = nib;
       return { spot: before!.touch.spot, length: before!.mark.travelled - start.travelled };
     };
+    /** Adds the newest stretch of the line to the picture. */
     const redraw = () => {
-      for (const piece of pieces.values()) {
-        if (!piece.changed) continue;
-        piece.changed = false;
-        const ink = noInk();
-        for (const [surface, lines] of piece.lines) addInk(ink, surface, lines, piece.isolated);
-        piece.mesh.geometry.dispose();
-        piece.mesh.geometry = new BufferGeometry();
-        fillInk(piece.mesh.geometry, ink);
-      }
+      if (!current) return;
+      const { ink, mesh } = current.piece;
+      ink.extend(current);
+      mesh.geometry = ink.geometry;
     };
 
     /** Only a real pen's pressure means anything: a mouse always says a half. */
@@ -192,8 +188,10 @@ export function Scribe() {
       before = null;
       pen = null;
       // The end has tapered.
-      for (const piece of pieces.values()) piece.changed = true;
-      redraw();
+      for (const { ink, mesh } of pieces.values()) {
+        ink.settle();
+        mesh.geometry = ink.geometry;
+      }
     };
 
     let saved = false;
