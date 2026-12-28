@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { pageText, type BookText } from '../engine/books.ts';
 import { PAGES } from '../engine/constants.ts';
+import { dictionary, wordsIn } from '../engine/english.ts';
 import { CLOTH_COLOURS } from '../engine/fingerprints.ts';
 import { BLOT } from '../engine/inkblot.ts';
 import type { Location } from '../engine/location.ts';
@@ -8,8 +9,29 @@ import { BINDING } from '../worker/binding.ts';
 import { library } from '../worker/library.ts';
 import { Copy } from './Copy.tsx';
 import { PageView, type Mark } from './PageView.tsx';
-import { useInterface } from './state.ts';
+import { highlight, useInterface } from './state.ts';
 import { closeBook, openBook, turnPage } from './sound.ts';
+
+let loading: Promise<ReturnType<typeof dictionary>> | undefined;
+/** The dictionary is large, so it is only fetched once someone wants it. */
+function useDictionary(wanted: boolean) {
+  const [isWord, setIsWord] = useState<ReturnType<typeof dictionary>>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!wanted) return setFailed(false);
+    let current = true;
+    loading ??= import('../engine/words/long.txt?raw').then((words) => dictionary(words.default));
+    loading.then((ready) => current && setIsWord(() => ready), (error) => {
+      console.error(error);
+      loading = undefined;
+      if (current) setFailed(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [wanted]);
+  return { isWord, failed };
+}
 
 type Cover = Awaited<ReturnType<typeof library.cover>>;
 
@@ -37,11 +59,17 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
     library.binding(book).then((value) => current && setBinding(value), console.error);
     // Fetched while the cover is showing, so page 1 is ready on the next click.
     library.open(book).then((value) => current && setText(value), fail);
-    library.mark(book).then((value) => current && setMark(value), fail);
+    if (highlight.shows(book)) library.mark(book).then((value) => current && setMark(value), fail);
     return () => {
       current = false;
     };
   }, [book]);
+
+  const anglishize = useInterface((state) => state.anglishize);
+  const setAnglishize = useInterface((state) => state.setAnglishize);
+  const { isWord, failed: wordless } = useDictionary(anglishize);
+  const letters = text && page > 0 ? pageText(text, page) : '';
+  const words = useMemo(() => (anglishize && isWord ? wordsIn(letters, isWord) : []), [anglishize, isWord, letters]);
 
   useEffect(() => {
     openBook();
@@ -82,7 +110,7 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
         </button>
       ) : (
         <button type="button" className="sheet" aria-label="Turn the page" disabled={!text} onClick={() => go(page + 1)}>
-          {text && <PageView text={pageText(text, page)} mark={mark?.page === page ? mark : null} />}
+          {text && <PageView text={letters} mark={mark?.page === page ? mark : null} words={words} />}
         </button>
       )}
       <div className="bar">
@@ -104,6 +132,13 @@ export function Reader({ book, close }: { book: Location; close: () => void }) {
           <Turn label="Next page" path="m9 4 8 8-8 8" disabled={page === PAGES} onClick={() => go(page + 1)} />
         </div>
         {mark && mark.page !== page && <button type="button" onClick={() => go(mark.page)}>Go to page {mark.page}</button>}
+        {page > 0 && (
+          <button type="button" role="switch" aria-checked={anglishize} className="switch" title="Pick out English words" onClick={() => setAnglishize(!anglishize)}>
+            <i aria-hidden="true" />
+            Anglishize
+          </button>
+        )}
+        {wordless && <span role="status">The words could not be loaded. Try again.</span>}
         {touch && page > 0 && <button type="button" aria-pressed={big} onClick={() => setBig(!big)}>{big ? 'Whole page' : 'Zoom in'}</button>}
         <Copy location={book} />
         <button type="button" autoFocus onClick={close}>Put back</button>

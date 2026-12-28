@@ -67,6 +67,14 @@ export function currentRoom(): Location {
   return { origin, steps: { floor: steps.floor + walked.floor, q: steps.q + walked.q, r: steps.r + walked.r } };
 }
 
+const putBack = new Set<string>();
+/** A searched phrase is only highlighted until its book is put back, or until the player travels to it again. */
+const bookId = ({ origin, steps, slot }: Location) => JSON.stringify([origin, steps.floor, steps.q, steps.r, slot]);
+export const highlight = {
+  shows: (book: Location) => !putBack.has(bookId(book)),
+  restore: (book: Location) => void putBack.delete(bookId(book)),
+};
+
 /** The door is where the game waits while it is paused. */
 export type Screen = { at: 'door' } | { at: 'library' } | { at: 'book'; book: Location } | { at: 'computer'; room: Location } | { at: 'scribe' } | { at: 'travel' };
 
@@ -79,6 +87,9 @@ interface Interface {
   calm: boolean;
   sound: boolean;
   setSound: (sound: boolean) => void;
+  /** Picks out English words on the pages of books. */
+  anglishize: boolean;
+  setAnglishize: (anglishize: boolean) => void;
   /** Playing with a finger rather than a mouse. */
   touch: boolean;
   setTouch: (touch: boolean) => void;
@@ -90,10 +101,15 @@ interface Interface {
 export const useInterface = create<Interface>((set) => ({
   touch: matchMedia('(hover: none) and (pointer: coarse)').matches,
   setTouch: (touch) => set({ touch }),
+  anglishize: false,
+  setAnglishize: (anglishize) => set({ anglishize }),
   problem: '',
   setProblem: (problem) => set({ problem }),
   screen: { at: 'library' },
-  show: (screen) => set({ screen }),
+  show: (screen) => set((before) => {
+    if (before.screen.at === 'book' && screen.at !== 'book') putBack.add(bookId(before.screen.book));
+    return { screen };
+  }),
   dark: false,
   setDark: (dark) => set({ dark }),
   calm: matchMedia('(prefers-reduced-motion: reduce)').matches,

@@ -20,7 +20,8 @@ export const LIMITS = {
   drawingsPerPage: 100,
   /** Rooms in one request: the player's own, six around it, and one above and below, with room to spare. */
   roomsAtOnce: 12,
-  postsPerPage: 50,
+  /** The forum shows only this many, the latest. */
+  postsShown: 20,
   /** Most saves from one connection in each window. */
   rate: {
     // One drawing across a corner is saved as one part for each surface.

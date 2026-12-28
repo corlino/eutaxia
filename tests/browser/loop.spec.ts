@@ -38,6 +38,29 @@ test('search for words, travel to the book, and read them on the page', async ({
   expect((await page.locator('mark').allTextContents()).join('')).toBe('SOMEONE WAS HERE BEFORE ME.');
   await page.getByRole('button', { name: 'Put back' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Once put back, the book no longer shows what was searched for.
+  await clickView(page);
+  await expect(page.getByTestId('title')).not.toBeEmpty();
+  await page.getByRole('spinbutton').fill(String(at));
+  await expect(page.getByTestId('page')).toContainText(/\w/);
+  await page.waitForTimeout(500);
+  await expect(page.locator('mark')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Go to page/ })).toHaveCount(0);
+
+  // The words are still there, and Anglishize picks them out, on every page until it is turned off.
+  const toggle = page.getByRole('switch', { name: 'Anglishize' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.word')).toHaveCount(0);
+  const before = await page.getByTestId('page').textContent();
+  await toggle.click();
+  await expect(page.locator('.word').first()).toBeVisible();
+  expect((await page.locator('.word').allTextContents()).length).toBeGreaterThan(15);
+  expect(await page.getByTestId('page').textContent()).toBe(before);
+  await page.getByRole('button', { name: at === 410 ? 'Previous page' : 'Next page' }).click();
+  await expect(page.locator('.word').first()).toBeVisible();
+  await toggle.click();
+  await expect(page.locator('.word')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -197,7 +220,7 @@ test('your location can be copied from the top of the computer, however long it 
 
 test('forum posts show their time and scroll beneath a message box that stays put', async ({ page }) => {
   const at = '2026-12-25T12:34:00.000Z';
-  await page.route('**/api/posts*', (route) => route.fulfill({ json: { more: true, posts: Array.from({ length: 40 }, (_, i) => ({ id: 99 - i, name: `Reader ${i}`, message: `Message ${i}`, at })) } }));
+  await page.route('**/api/posts*', (route) => route.fulfill({ json: { posts: Array.from({ length: 20 }, (_, i) => ({ id: 99 - i, name: `Reader ${i}`, message: `Message ${i}`, at })) } }));
   await openComputer(page, true);
   await openForum(page, 'Tester');
   const first = page.getByRole('listitem').first();
@@ -206,7 +229,7 @@ test('forum posts show their time and scroll beneath a message box that stays pu
   await expect(page.getByText('Posting as Tester')).toBeVisible();
   const box = page.getByLabel('Message', { exact: true });
   const before = await box.boundingBox();
-  const last = page.getByRole('button', { name: 'Older posts' });
+  const last = page.getByRole('listitem').last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
   await expect(first).not.toBeInViewport();

@@ -4,10 +4,9 @@ import { api } from './api.ts';
 
 const say = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 
-/** Posts are fetched once, when the player logs in, and do not update while they read. */
+/** The latest posts are fetched once, when the player logs in, and do not update while they read. */
 export function useForum(loggedIn: boolean) {
   const [posts, setPosts] = useState<Post[]>([]);
-  const [more, setMore] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -15,37 +14,20 @@ export function useForum(loggedIn: boolean) {
     if (!loggedIn) return;
     let current = true;
     setBusy(true);
-    api.posts().then((page) => {
-      if (!current) return;
-      setPosts(page.posts);
-      setMore(page.more);
-    }, (error) => current && setProblem(say(error))).finally(() => current && setBusy(false));
+    api.posts().then((latest) => current && setPosts(latest.posts), (error) => current && setProblem(say(error))).finally(() => current && setBusy(false));
     return () => {
       current = false;
     };
   }, [loggedIn]);
 
   return {
-    posts, more, problem, busy,
-    async older() {
-      setBusy(true);
-      setProblem('');
-      try {
-        const page = await api.posts(posts.at(-1)?.id);
-        setPosts((shown) => [...shown, ...page.posts]);
-        setMore(page.more);
-      } catch (error) {
-        setProblem(say(error));
-      } finally {
-        setBusy(false);
-      }
-    },
+    posts, problem, busy,
     async write(name: string, message: string): Promise<boolean> {
       setBusy(true);
       setProblem('');
       try {
         const { post } = await api.post(name, message);
-        setPosts((shown) => [post, ...shown]);
+        setPosts((shown) => [post, ...shown].slice(0, LIMITS.postsShown));
         return true;
       } catch (error) {
         setProblem(say(error));
@@ -88,7 +70,6 @@ export function Forum({ name, forum }: { name: string; forum: ReturnType<typeof 
             </li>
           ))}
         </ol>
-        {forum.more && <button type="button" disabled={forum.busy} onClick={() => void forum.older()}>Older posts</button>}
       </div>
     </div>
   );

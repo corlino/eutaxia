@@ -5,7 +5,7 @@ import { approach, arrivalSpot, departure, direct, NEARBY_STEPS, type Arrival } 
 import { EYE_HEIGHT, newWalker } from '../world/walk.ts';
 import { library } from '../worker/library.ts';
 import { captureMouse } from './mouse.ts';
-import { currentRoom, putAt, useInterface, world } from './state.ts';
+import { currentRoom, highlight, putAt, useInterface, world } from './state.ts';
 
 const LEAVING_SECONDS = 5;
 const FADE_SECONDS = 0.7;
@@ -50,6 +50,7 @@ async function goDirect(to: Location): Promise<boolean> {
 export async function travelTo(to: Location) {
   const ui = useInterface.getState();
   ui.show({ at: 'travel' });
+  highlight.restore(to);
   void captureMouse(); // so the player has the view back the moment they arrive
   const kind: Promise<RoomKind> = library.describe(to).then((about) => about.kind);
   try {

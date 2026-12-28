@@ -125,11 +125,8 @@ export function createApp({ db, rateSecret, adminSecret }: Settings) {
   const showPost = (row: { id: number; name: string; message: string; at: Date }): Post => ({ ...row, at: row.at.toISOString() });
 
   app.get('/posts', async (c) => {
-    const before = c.req.query('before');
-    const older = before === undefined ? undefined : lt(posts.id, check(idSchema, before));
-    const rows = await db.select(postColumns).from(posts).where(and(eq(posts.hidden, false), older))
-      .orderBy(desc(posts.id)).limit(LIMITS.postsPerPage);
-    return c.json({ posts: rows.map(showPost), more: rows.length === LIMITS.postsPerPage });
+    const rows = await db.select(postColumns).from(posts).where(eq(posts.hidden, false)).orderBy(desc(posts.id)).limit(LIMITS.postsShown);
+    return c.json({ posts: rows.map(showPost) });
   });
 
   app.post('/posts', async (c) => {

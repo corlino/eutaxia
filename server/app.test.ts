@@ -90,7 +90,11 @@ describe('forum', () => {
     const reply = await send('/posts');
     expect(reply.headers.get('cache-control')).toBe('no-store');
     expect((await reply.json()).posts.map((p: { message: string }) => p.message)).toEqual([message, 'First']);
-    expect((await (await send(`/posts?before=${post.id}`)).json()).posts).toHaveLength(1);
+  });
+  it('gives only the latest 20', async () => {
+    for (let i = 0; i < 25; i++) await send('/posts', { name: 'Many', message: `Number ${i}` });
+    const { posts: shown } = await (await send('/posts')).json();
+    expect(shown.map((p: { message: string }) => p.message)).toEqual(Array.from({ length: 20 }, (_, i) => `Number ${24 - i}`));
   });
   it('refuses empty, huge and unreadable posts', async () => {
     for (const bad of [{ name: '', message: 'x' }, { name: 'x', message: '   ' }, { name: 'x'.repeat(31), message: 'x' }, { name: 'x', message: 'x'.repeat(1001) }, { name: 'a\u202eb', message: 'x' }, { name: 'x', message: 'a\u0000b' }]) {
