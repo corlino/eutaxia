@@ -10,8 +10,6 @@ interface Kit {
   noise: AudioBuffer;
   wind: GainNode;
   room: GainNode;
-  rush: GainNode;
-  rushTone: BiquadFilterNode;
   scratch: GainNode;
   scratchTone: BiquadFilterNode;
 }
@@ -71,9 +69,8 @@ function make(): Kit {
     tone.connect(new GainNode(context, { gain: level })).connect(room);
     tone.start();
   }
-  const rush = loop('bandpass', 300, 0.5);
   const scratch = loop('bandpass', 2600, 1.1);
-  return { context, master, echo, noise, wind, room, rush: rush.gain, rushTone: rush.tone, scratch: scratch.gain, scratchTone: scratch.tone };
+  return { context, master, echo, noise, wind, room, scratch: scratch.gain, scratchTone: scratch.tone };
 }
 
 const toward = (value: AudioParam, target: number, seconds: number) => value.setTargetAtTime(target, kit!.context.currentTime, seconds);
@@ -97,8 +94,8 @@ export function setSound(on: boolean) {
 export const soundState = () => (kit ? `${kit.context.state}, ${wanted ? 'on' : 'off'}` : 'not started');
 
 /** A short breath of filtered noise. */
-function puff({ level, seconds, from, to = from, type = 'bandpass', q = 0.8, echo = 0.3, delay = 0 }: {
-  level: number; seconds: number; from: number; to?: number; type?: BiquadFilterType; q?: number; echo?: number; delay?: number;
+function puff({ level, seconds, from, to = from, type = 'bandpass', q = 0.8, echo = 0.3, delay = 0, attack = Math.min(0.012, seconds / 4) }: {
+  level: number; seconds: number; from: number; to?: number; type?: BiquadFilterType; q?: number; echo?: number; delay?: number; attack?: number;
 }) {
   if (!kit || !wanted || kit.context.state !== 'running') return;
   const { context, noise, master, echo: hall } = kit;
@@ -109,7 +106,7 @@ function puff({ level, seconds, from, to = from, type = 'bandpass', q = 0.8, ech
   tone.frequency.exponentialRampToValueAtTime(to, start + seconds);
   const gain = new GainNode(context, { gain: 0 });
   gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(level, start + Math.min(0.012, seconds / 4));
+  gain.gain.linearRampToValueAtTime(level, start + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
   source.connect(tone).connect(gain);
   gain.connect(master);
@@ -137,12 +134,28 @@ function note(frequency: number, to: number, level: number, seconds: number, ech
 
 const vary = (value: number, by: number) => value * (1 + (Math.random() * 2 - 1) * by);
 
-/** A shoe on stone. Outside it rings across the void; inside the room keeps it close. */
-export function footstep(inside: boolean, weight = 1) {
-  const echo = inside ? 0.35 : 0.9;
-  puff({ level: vary(0.1, 0.25) * weight, seconds: 0.09, from: vary(900, 0.2), to: 320, type: 'lowpass', q: 0.5, echo });
-  puff({ level: vary(0.028, 0.3) * weight, seconds: 0.035, from: vary(2600, 0.2), echo });
-  note(vary(88, 0.08), 48, 0.11 * weight, 0.1, echo);
+let left = false;
+/**
+ * A hard shoe on cold, bare concrete: the heel cracks down, the toe follows, and grit turns under the sole.
+ * Hardly any warmth or bounce, and a quick slap back off the walls. Outside it rings on across the void.
+ */
+export function footstep(inside: boolean, weight = 1, quick = false) {
+  left = !left; // no two shoes land quite alike
+  const echo = inside ? 0.3 : 0.7;
+  const foot = left ? 1 : 0.92;
+  const sharp = 0.0015;
+  const toe = vary(quick ? 0.045 : 0.075, 0.15);
+  // Heel: a crack, the knock of the slab, and a short dull thud below.
+  puff({ level: vary(0.34, 0.15) * weight, seconds: 0.03, from: vary(3100, 0.12) * foot, to: 1700, q: 0.6, echo, attack: sharp });
+  puff({ level: vary(0.62, 0.12) * weight, seconds: 0.06, from: vary(620, 0.1) * foot, to: 380, q: 1.6, echo, attack: sharp });
+  note(vary(150, 0.06) * foot, 85, 0.045 * weight, 0.045, echo * 0.6);
+  // Toe: the same, softer.
+  puff({ level: vary(0.15, 0.25) * weight, seconds: 0.025, from: vary(2500, 0.15) * foot, to: 1500, q: 0.6, echo, attack: sharp, delay: toe });
+  puff({ level: vary(0.24, 0.2) * weight, seconds: 0.045, from: vary(480, 0.12) * foot, to: 320, q: 1.4, echo, attack: sharp, delay: toe });
+  // Grit, a few grains at a time.
+  for (let i = 0; i < 3; i++) puff({ level: vary(0.05, 0.5) * weight, seconds: 0.012, from: vary(5200, 0.25), q: 0.9, echo: echo * 0.5, attack: sharp, delay: toe * (0.4 + Math.random() * 0.9) });
+  // The nearest wall answers first.
+  puff({ level: 0.09 * weight, seconds: 0.03, from: 1900, to: 900, q: 0.7, echo, attack: sharp, delay: vary(inside ? 0.021 : 0.034, 0.1) });
 }
 export const slideBook = () => puff({ level: 0.03, seconds: 0.22, from: 500, to: 1100, echo: 0.2 });
 export function openBook() {
@@ -162,14 +175,11 @@ export function startComputer() {
 export const computerReady = () => note(660, 660, 0.02, 0.16, 0.2, 'triangle');
 export const pressKey = () => puff({ level: vary(0.03, 0.3), seconds: 0.03, from: vary(1900, 0.15), q: 1.4, echo: 0.12 });
 
-/** Follows the player, once a frame. `rush` is the speed of fast travel. */
-export function surroundings(inside: boolean, rush: number) {
+/** Follows the player, once a frame. */
+export function surroundings(inside: boolean) {
   if (!kit) return;
   toward(kit.wind.gain, inside ? 0.07 : 0.2, 0.5);
   toward(kit.room.gain, inside ? 0.018 : 0.002, 0.5);
-  const share = Math.min(1, rush / 30);
-  toward(kit.rush.gain, share * 0.16, 0.12);
-  toward(kit.rushTone.frequency, 250 + share * 500, 0.2);
 }
 /** While a line is being drawn. `speed` is in pixels moved since the last call; soot is softer than chalk. */
 export function scratch(speed: number, soot: boolean) {
