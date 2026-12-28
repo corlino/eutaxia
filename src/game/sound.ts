@@ -116,8 +116,10 @@ export function setSound(on: boolean) {
 export const soundState = () => (kit ? `${kit.context.state}, ${wanted ? 'on' : 'off'}` : 'not started');
 
 /** A short breath of filtered noise. */
-function puff({ level, seconds, from, to = from, type = 'bandpass', q = 0.8, echo = 0.3, delay = 0, attack = Math.min(0.012, seconds / 4) }: {
+function puff({ level, seconds, from, to = from, type = 'bandpass', q = 0.8, echo = 0.3, delay = 0, attack = Math.min(0.012, seconds / 4), out }: {
   level: number; seconds: number; from: number; to?: number; type?: BiquadFilterType; q?: number; echo?: number; delay?: number; attack?: number;
+  /** Where it goes, if not straight to the speakers. */
+  out?: AudioNode;
 }) {
   if (!kit || !wanted || kit.context.state !== 'running') return;
   const { context, noise, master, echo: hall } = kit;
@@ -131,8 +133,8 @@ function puff({ level, seconds, from, to = from, type = 'bandpass', q = 0.8, ech
   gain.gain.linearRampToValueAtTime(level, start + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
   source.connect(tone).connect(gain);
-  gain.connect(master);
-  gain.connect(new GainNode(context, { gain: echo })).connect(hall);
+  gain.connect(out ?? master);
+  if (echo) gain.connect(new GainNode(context, { gain: echo })).connect(hall);
   source.start(start, Math.random() * 4, seconds + 0.05);
 }
 
@@ -189,12 +191,67 @@ export function closeBook() {
   puff({ level: 0.08, seconds: 0.12, from: 500, to: 160, type: 'lowpass', echo: 0.6 });
   note(95, 50, 0.12, 0.14, 0.6);
 }
-export function startComputer() {
-  puff({ level: 0.07, seconds: 0.03, from: 1800, echo: 0.3 });
-  note(58, 116, 0.035, 1.9, 0.1, 'triangle', 0.05);
-  for (let i = 0; i < 7; i++) puff({ level: vary(0.012, 0.4), seconds: 0.03, from: 700, echo: 0.1, delay: 0.35 + i * 0.2 + Math.random() * 0.08 });
+/**
+ * An old desktop computer starting up, about two seconds long: the switch, the fan and disk spinning up, one beep when
+ * its checks pass, the floppy drive looking for a disk, and the hard disk chattering. Returns how to cut it short.
+ */
+export function startComputer(): () => void {
+  if (!kit || !wanted || kit.context.state !== 'running') return () => {};
+  const { context, noise, master, echo: hall } = kit;
+  const start = context.currentTime;
+  const out = new GainNode(context);
+  out.connect(master);
+  out.connect(new GainNode(context, { gain: 0.15 })).connect(hall);
+  /** Rises, holds, then dies away. Times are in seconds from the switch. */
+  const swell = (level: number, from: number, up: number, until: number, away: number) => {
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start + from);
+    gain.gain.linearRampToValueAtTime(level, start + from + up);
+    gain.gain.setValueAtTime(level, start + until);
+    gain.gain.linearRampToValueAtTime(0, start + until + away);
+    gain.connect(out);
+    return gain;
+  };
+  const tone = (type: OscillatorType, frequency: number, to: number, seconds: number, gain: GainNode, from: number, until: number) => {
+    const source = new OscillatorNode(context, { type, frequency });
+    source.frequency.setValueAtTime(frequency, start + from);
+    source.frequency.exponentialRampToValueAtTime(to, start + from + seconds);
+    source.connect(gain);
+    source.start(start + from);
+    source.stop(start + until);
+  };
+  // The big switch, and the case answering it.
+  puff({ level: 0.7, seconds: 0.03, from: 2600, to: 1400, echo: 0, attack: 0.001, out });
+  puff({ level: 1, seconds: 0.09, from: 340, to: 180, q: 1.2, echo: 0, attack: 0.002, delay: 0.012, out });
+  // Fan.
+  const fan = new AudioBufferSourceNode(context, { buffer: noise });
+  const blades = new BiquadFilterNode(context, { type: 'bandpass', frequency: 220, Q: 0.7 });
+  blades.frequency.setValueAtTime(220, start);
+  blades.frequency.exponentialRampToValueAtTime(750, start + 1.3);
+  fan.connect(blades).connect(swell(0.08, 0.05, 1.1, 1.9, 0.9));
+  fan.start(start, 0, 2.9);
+  // Disk, whining up to speed.
+  tone('sawtooth', 45, 118, 1.2, swell(0.022, 0.08, 0.9, 1.9, 0.8), 0.08, 2.8);
+  tone('sine', 300, 1870, 1.4, swell(0.014, 0.15, 1.1, 1.9, 0.7), 0.15, 2.7);
+  // All is well.
+  tone('square', 1000, 1000, 0.1, swell(0.06, 0.72, 0.003, 0.88, 0.006), 0.72, 0.9);
+  // Floppy drive: a run of steps out, and back.
+  for (let i = 0; i < 9; i++) {
+    const delay = 1.02 + i * 0.026 + (i > 4 ? 0.09 : 0);
+    puff({ level: 1.1, seconds: 0.026, from: i > 4 ? 620 : 500, q: 2.5, echo: 0, attack: 0.002, delay, out });
+  }
+  // Hard disk.
+  for (let at = 1.38; at < 1.98; at += 0.018 + Math.random() ** 2 * 0.09) puff({ level: vary(0.42, 0.5), seconds: 0.016, from: vary(1500, 0.3), q: 2, echo: 0, attack: 0.001, delay: at, out });
+  return () => {
+    out.gain.setTargetAtTime(0, context.currentTime, 0.04);
+    setTimeout(() => out.disconnect(), 400);
+  };
 }
-export const computerReady = () => note(660, 660, 0.02, 0.16, 0.2, 'triangle');
+/** The desktop appears. */
+export function computerReady() {
+  note(523, 523, 0.08, 0.22, 0.2, 'triangle');
+  note(784, 784, 0.08, 0.4, 0.2, 'triangle', 0.11);
+}
 export const pressKey = () => puff({ level: vary(0.03, 0.3), seconds: 0.03, from: vary(1900, 0.15), q: 1.4, echo: 0.12 });
 
 /** Follows the player, once a frame. */

@@ -214,6 +214,7 @@ test('your location can be copied from the top of the computer, however long it 
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'About' }).click();
   await expect(page.getByRole('heading', { name: 'About Eutaxia' })).toBeVisible();
+  await expect(page.getByTestId('about')).toContainText('Every room has 672 books: 3 walls of 7 shelves, with 32 books on each shelf. Every book has 410 pages, and every page has 40 lines of 80 characters.');
   await expect(page.getByTestId('about')).toContainText('WASD');
   expect(errors).toEqual([]);
 });

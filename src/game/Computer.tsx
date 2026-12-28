@@ -21,12 +21,15 @@ const START_SECONDS = 2;
 export function Computer({ room, close }: { room: Location; close: () => void }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    startComputer();
+    const quiet = startComputer();
     const timer = setTimeout(() => {
       setReady(true);
       computerReady();
     }, START_SECONDS * 1000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      quiet();
+    };
   }, []);
   const [name, setName] = useState('');
   const [app, setApp] = useState<App>(null);
