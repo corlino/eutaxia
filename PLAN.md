@@ -214,6 +214,8 @@ Each stage ends with something you can try.
 
 A player walking without stopping makes about 540 requests an hour, so Vercel's free plan covers very roughly 1,800 hours of play a month. Neon's free plan covers about 400 hours of being awake at its smallest size, and it sleeps after 5 quiet minutes. Hobby is for personal, non-commercial use. Start free; move to Vercel Pro ($20 a month) and Neon's pay-as-you-go plan before any public announcement.
 
+**Counting players.** `src/count.ts` counts each opening of the library on the live site with Vercel Web Analytics, which must be switched on in the Vercel project. The private pages, `?debug` and local copies are not counted. It uses no cookies, and forgets who is who every 24 hours, so someone who returns on another day counts again. Free up to 50,000 openings a month, showing the last month. If that runs out, only the counting pauses.
+
 **Reports and removal.** The privacy notice, reached from the paused screen, gives the contact address. Hide things at `?admin`. Hiding keeps the row; to erase it for good, run `delete from drawings where id = …` (or `posts`, or `short_codes where code = '…'`) in Neon's console. Codes can stay in Vercel's cache after that, so clear it too.
 
 The privacy notice is `src/game/Notice.tsx`. Update it whenever what is saved changes. It is written to match the code, and has not been checked by a lawyer.

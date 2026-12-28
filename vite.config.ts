@@ -48,6 +48,7 @@ function needContact(): Plugin {
 
 export default defineConfig({
   plugins: [react(), localApi(), needContact()],
+  define: { __LIVE__: JSON.stringify(process.env.VERCEL_ENV === 'production') },
   worker: { format: 'es' },
   test: { include: ['src/**/*.test.ts', 'server/**/*.test.ts'], testTimeout: 60_000 },
 });
