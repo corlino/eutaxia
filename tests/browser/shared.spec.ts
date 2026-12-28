@@ -134,6 +134,26 @@ test('a line carries on round a corner, and is saved on both walls', async ({ pa
   expect(Math.abs(corner[0]! - corner[1]!)).toBeLessThanOrEqual(1);
 });
 
+test('drawings show on other towers, floors away, without asking for the same rooms twice', async ({ page, request }, info) => {
+  const floor = FLOORS[info.project.name]! + 110;
+  const asked: string[][] = [];
+  page.on('request', (each) => each.url().includes('/api/drawings?rooms=') && asked.push(new URL(each.url()).searchParams.get('rooms')!.split(',')));
+  // Three floors down on the next tower: its own requests name it first, among the nearest rooms.
+  await enter(page, `F${floor - 3} R2,0`);
+  await expect.poll(() => asked.length).toBeGreaterThan(2);
+  const around = asked.splice(0).flat();
+  await enter(page, `F${floor} R1,0`);
+  await expect(page.getByTestId('readout')).toContainText('drawings: 0, further off: 0');
+  await expect.poll(() => asked.length).toBe(4);
+  expect(new Set(asked.flat()).size).toBe(asked.flat().length);
+  const near = new Set(asked[0]);
+  const far = asked.slice(1).flat().find((room) => around.includes(room) && !near.has(room))!;
+  const reply = await request.post('/api/drawings', { headers: { 'x-real-ip': `${info.project.name}-far` }, data: { room: far, surface: 'outer-1', strokes: [[-900, 700, -700, 900]] } });
+  expect(reply.status()).toBe(201);
+  await page.reload();
+  await expect(page.getByTestId('readout')).toContainText('drawings: 0, further off: 1');
+});
+
 test('a crowded room still shows every drawing', async ({ page, request }, info) => {
   const floor = FLOORS[info.project.name]! + 80;
   await enter(page, `F${floor} R1,0`);

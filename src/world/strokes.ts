@@ -17,7 +17,7 @@ export const toUnits = (metres: number) => Math.round(metres / UNIT);
 const WIDTH_TOLERANCE = 5;
 
 /** Which points are needed: dropping the rest makes no visible difference, and usually removes most of a stroke. */
-function needed(stroke: readonly number[], widths?: readonly number[]): Uint8Array {
+function needed(stroke: readonly number[], widths?: readonly number[], tolerance = TOLERANCE): Uint8Array {
   const count = stroke.length / 2;
   const keep = new Uint8Array(count);
   keep[0] = keep[count - 1] = 1;
@@ -35,7 +35,7 @@ function needed(stroke: readonly number[], widths?: readonly number[]): Uint8Arr
       const px = stroke[i * 2]! - ax;
       const py = stroke[i * 2 + 1]! - ay;
       const t = length ? Math.min(1, Math.max(0, (px * dx + py * dy) / length)) : 0;
-      let off = Math.hypot(px - dx * t, py - dy * t) / TOLERANCE;
+      let off = Math.hypot(px - dx * t, py - dy * t) / tolerance;
       if (widths) off = Math.max(off, Math.abs(widths[i]! - widths[a]! - (widths[b]! - widths[a]!) * t) / WIDTH_TOLERANCE);
       if (off > worst) [worst, at] = [off, i];
     }
@@ -107,8 +107,20 @@ export const noInk = (): Ink => ({ positions: [], normals: [], colors: [], light
 
 const CORNERS = Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)] as const);
 
+/** Lines for a room seen from afar: fewer points, no rounded joins, and never thinner than `least` metres, or they would vanish. */
+export function addFarInk(ink: Ink, surface: Surface, { strokes, widths }: Lines, isolated: boolean, least: number) {
+  const thinnest = (least / UNIT) * 10;
+  const lines: Required<Lines> = { strokes: [], widths: [] };
+  strokes.forEach((stroke, index) => {
+    const keep = needed(stroke, undefined, (least / UNIT) * 0.4);
+    lines.strokes.push(stroke.filter((_, i) => keep[i >> 1]));
+    lines.widths.push(Array.from({ length: stroke.length / 2 }, (_, i) => Math.max(thinnest, widths?.[index]?.[i] ?? LINE * 10)).filter((_, i) => keep[i]));
+  });
+  addInk(ink, surface, lines, isolated, undefined, false);
+}
+
 /** Adds lines as flat ribbons with rounded joins, lying on their surface. */
-export function addInk(ink: Ink, surface: Surface, { strokes, widths }: Lines, isolated = false, sideLight?: (surface: Surface, u: number, v: number) => readonly [number, number, number]) {
+export function addInk(ink: Ink, surface: Surface, { strokes, widths }: Lines, isolated = false, sideLight?: (surface: Surface, u: number, v: number) => readonly [number, number, number], rounded = true) {
   const normal = normalOf(surface);
   const color = penFor(surface);
   const upright = isUpright(surface);
@@ -124,7 +136,8 @@ export function addInk(ink: Ink, surface: Surface, { strokes, widths }: Lines, i
       const half = halfOf(widths?.[index]?.[i / 2]);
       const u = stroke[i]! * UNIT;
       const v = stroke[i + 1]! * UNIT;
-      for (let k = 1; k < 5; k++) {
+      // A single dot has only its round end.
+      if (rounded || stroke.length === 2) for (let k = 1; k < 5; k++) {
         // Listed so the triangle faces the player, which decides how it is lit.
         const [b, c] = upright ? [k, k + 1] : [k + 1, k];
         for (const [cu, cv] of [CORNERS[0]!, CORNERS[b]!, CORNERS[c]!]) corner(u + cu * half, v + cv * half);

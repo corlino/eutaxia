@@ -18,8 +18,8 @@ export const LIMITS = {
   /** Line widths, in tenths of 2 mm: 2 mm to 2 cm. */
   widths: { least: 10, most: 100 },
   drawingsPerPage: 100,
-  /** Rooms in one request: the player's own, six around it, and one above and below, with room to spare. */
-  roomsAtOnce: 12,
+  /** Rooms in one request. Each name is 65 characters, so this keeps addresses well under Vercel's limit of 14 KB. */
+  roomsAtOnce: 100,
   /** The forum shows only this many, the latest. */
   postsShown: 20,
   /** Most saves from one connection in each window. */

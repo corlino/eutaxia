@@ -92,16 +92,18 @@ export function createApp({ db, rateSecret, adminSecret }: Settings) {
 
   /**
    * Everything in the rooms around a player, in one request. If there is too much for one reply it says so,
-   * and the game asks room by room instead.
+   * and the game asks room by room instead. With `after`, it gives a page at a time, for rooms seen from afar.
    */
   app.get('/drawings', async (c) => {
     const rooms = check(roomKeysSchema, c.req.query('rooms')?.split(','));
+    const after = c.req.query('after');
+    const later = after === undefined ? undefined : gt(drawings.id, check(idSchema, after));
     const rows = await db.select({ id: drawings.id, room: drawings.room, surface: drawings.surface, strokes: drawings.strokes, widths: drawings.widths }).from(drawings)
-      .where(and(inArray(drawings.room, rooms), eq(drawings.hidden, false)))
+      .where(and(inArray(drawings.room, rooms), eq(drawings.hidden, false), later))
       .orderBy(drawings.id).limit(LIMITS.drawingsPerPage + 1);
     const complete = rows.length <= LIMITS.drawingsPerPage;
     c.header('cache-control', WORLD_REFRESH);
-    return c.json({ complete, drawings: complete ? rows.map(showDrawing) : [] });
+    return c.json({ complete, drawings: complete || later ? rows.slice(0, LIMITS.drawingsPerPage).map(showDrawing) : [] });
   });
 
   app.get('/rooms/:room/drawings', async (c) => {

@@ -1,4 +1,4 @@
-import type { Drawing, Surface } from '../../server/shared.ts';
+import { LIMITS, type Drawing, type Surface } from '../../server/shared.ts';
 import type { Location } from '../engine/location.ts';
 import { inParts, type Lines } from '../world/strokes.ts';
 import { library } from '../worker/library.ts';
@@ -15,13 +15,17 @@ interface RoomMarks {
   last: number;
   loading: boolean;
   loaded: boolean;
+  /** When it was last fetched. */
+  time: number;
   /** Goes up on every change, so the picture knows when to redraw. */
   version: number;
 }
 
 /** With Vercel's 5-minute copies, others' marks appear after about 5 minutes. */
 export const REFRESH_SECONDS = 150;
-const ROOMS_KEPT = 60;
+const ROOMS_KEPT = 600;
+/** Rooms seen from afar are looked at again this often. */
+const FAR_REFRESH = 10 * 60 * 1000;
 const PAGES_AT_ONCE = 20;
 const RETRY_SECONDS = 15;
 const MINE = 'library.recent-drawings';
@@ -55,7 +59,7 @@ export async function roomNames(origin: Location['origin'], around: Location['st
   const missing = around.filter((steps) => !names.has(id(steps)));
   if (missing.length) {
     const found = await library.roomKeys({ origin, steps: { floor: 0, q: 0, r: 0 } }, missing);
-    if (names.size > 2000) names.clear();
+    if (names.size > 4000) names.clear();
     missing.forEach((steps, i) => names.set(id(steps), found[i]!));
     if (missing.length < around.length) return roomNames(origin, around);
   }
@@ -64,7 +68,7 @@ export async function roomNames(origin: Location['origin'], around: Location['st
 
 function roomMarks(room: string): RoomMarks {
   let marks = rooms.get(room);
-  if (!marks) marks = { drawings: new Map(), last: 0, loading: false, loaded: false, version: 0 };
+  if (!marks) marks = { drawings: new Map(), last: 0, loading: false, loaded: false, time: 0, version: 0 };
   // Keep the most recently used rooms at the end.
   rooms.delete(room);
   rooms.set(room, marks);
@@ -88,10 +92,8 @@ function receive(marks: RoomMarks, drawing: Drawing) {
   marks.version++;
 }
 
-/** Fetches the drawings in these rooms, unless all of them have been seen. `again` looks for new ones. */
-export async function refresh(names: string[], again: boolean) {
-  const wanted = new Map(names.map((room) => [room, roomMarks(room)] as const).filter(([, marks]) => !marks.loading));
-  if (![...wanted.values()].some((marks) => again || !marks.loaded)) return;
+/** Notes that these rooms are being fetched, and shows what this player drew there lately, which shared copies may not have yet. */
+function begin(wanted: Map<string, RoomMarks>) {
   const mine = recentlyMine();
   for (const [room, marks] of wanted) {
     marks.loading = true;
@@ -102,11 +104,50 @@ export async function refresh(names: string[], again: boolean) {
       marks.version++;
     }
   }
+}
+
+/**
+ * Fetches rooms not seen yet, nearest first and many at a time, for as long as `wanted` says so. With `again`, also the
+ * ones seen longest ago, but only one request's worth.
+ */
+export async function survey(names: string[], again: boolean, wanted: () => boolean) {
+  const all = names.map((room) => [room, roomMarks(room)] as const).filter(([, marks]) => !marks.loading);
+  const missing = all.filter(([, marks]) => !marks.loaded);
+  const old = again ? all.filter(([, marks]) => marks.loaded && Date.now() - marks.time > FAR_REFRESH).sort(([, a], [, b]) => a.time - b.time).slice(0, LIMITS.roomsAtOnce) : [];
+  const batches = [old];
+  for (let i = 0; i < missing.length; i += LIMITS.roomsAtOnce) batches.push(missing.slice(i, i + LIMITS.roomsAtOnce));
+  for (const batch of batches.map((each) => new Map(each))) {
+    if (!batch.size) continue;
+    if (!wanted()) return;
+    begin(batch);
+    try {
+      let after = 0;
+      for (let page = 0; page < PAGES_AT_ONCE; page++) {
+        const { complete, drawings } = await api.drawingsAfter([...batch.keys()], after);
+        for (const { room, ...drawing } of drawings) receive(batch.get(room)!, drawing);
+        if (complete || !drawings.length) break;
+        after = drawings.at(-1)!.id;
+      }
+      for (const marks of batch.values()) Object.assign(marks, { loaded: true, time: Date.now() });
+    } catch (error) {
+      console.warn(error); // tried again at the next refresh
+      return;
+    } finally {
+      for (const marks of batch.values()) marks.loading = false;
+    }
+  }
+}
+
+/** Fetches the drawings in these rooms, unless all of them have been seen. `again` looks for new ones. */
+export async function refresh(names: string[], again: boolean) {
+  const wanted = new Map(names.map((room) => [room, roomMarks(room)] as const).filter(([, marks]) => !marks.loading));
+  if (![...wanted.values()].some((marks) => again || !marks.loaded)) return;
+  begin(wanted);
   try {
     const { complete, drawings } = await api.drawingsNear([...wanted.keys()]);
     if (complete) {
       for (const { room, ...drawing } of drawings) receive(wanted.get(room)!, drawing);
-      for (const marks of wanted.values()) marks.loaded = true;
+      for (const marks of wanted.values()) Object.assign(marks, { loaded: true, time: Date.now() });
     } else await Promise.all([...wanted].map(([room, marks]) => refreshRoom(room, marks)));
   } catch (error) {
     // The next refresh tries again. Missing marks are not worth interrupting anyone for.
@@ -123,7 +164,7 @@ async function refreshRoom(room: string, marks: RoomMarks) {
     for (const drawing of drawings) receive(marks, drawing);
     if (!more) break;
   }
-  marks.loaded = true;
+  Object.assign(marks, { loaded: true, time: Date.now() });
 }
 
 let unsentId = -1;

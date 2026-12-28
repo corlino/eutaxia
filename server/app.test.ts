@@ -81,6 +81,20 @@ describe('drawings', () => {
   });
 });
 
+describe('drawings seen from afar', () => {
+  it('come a page at a time from many rooms at once', async () => {
+    const rooms = Array.from({ length: LIMITS.roomsAtOnce }, (_, i) => room(5000 + i));
+    for (let i = 0; i < 105; i++) await send('/drawings', mark(5000 + (i % 3)));
+    const page = async (after: number) => (await send(`/drawings?rooms=${rooms.join()}&after=${after}`)).json();
+    const first = await page(0);
+    expect([first.complete, first.drawings.length]).toEqual([false, LIMITS.drawingsPerPage]);
+    const second = await page(first.drawings.at(-1).id);
+    expect([second.complete, second.drawings.length]).toEqual([true, 5]);
+    expect(new Set([...first.drawings, ...second.drawings].map((d: { id: number }) => d.id)).size).toBe(105);
+    expect((await send(`/drawings?rooms=${[...rooms, room(1)].join()}&after=0`)).status).toBe(400);
+  });
+});
+
 describe('forum', () => {
   it('keeps names and messages exactly, newest first, and never caches', async () => {
     const message = '<script>alert(1)</script>\nF12 · R408,-93 · W2 · S5 · V17';

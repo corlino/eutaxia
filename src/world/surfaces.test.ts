@@ -4,7 +4,7 @@ import { generator } from '../engine/random.ts';
 import { facingOf, kindAfter, typeOf, type RoomKind } from '../engine/rooms.ts';
 import { offset } from './neighbourhood.ts';
 import { archTop, at, BALCONY, CASING, CEILING, DOOR_HALF, FRAME_DEPTH, LANTERN, LANDING_STEP, LANDING_TO, legToWall, RISER, SPACING, STAIR_END, STAIR_IN, stepAt, STEPS, STOREY, TREAD, TREAD_THICKNESS, WALL_ANGLES, WALL_IN, WALL_OUT } from './plan.ts';
-import { addInk, inParts, noInk, simplify, toUnits } from './strokes.ts';
+import { addFarInk, addInk, inParts, noInk, simplify, toUnits } from './strokes.ts';
 import { normalOf, onSurface, spotAt } from './surfaces.ts';
 import { trace } from './trace.ts';
 import { EYE_HEIGHT, groundUnder, newWalker, walk, type Walker } from './walk.ts';
@@ -234,6 +234,16 @@ describe('strokes', () => {
     addInk(plain, 'wall-1', { strokes: [[0, 500, 40, 560]] });
     addInk(usual, 'wall-1', { strokes: [[0, 500, 40, 560]], widths: [[55, 55]] });
     plain.positions.forEach((n, i) => expect(usual.positions[i]).toBeCloseTo(n, 9));
+  });
+  it('are simpler and no thinner than asked from afar, and dots are kept', () => {
+    const circle = Array.from({ length: 121 }, (_, i) => [Math.round(Math.cos(i / 19.1) * 150), 700 + Math.round(Math.sin(i / 19.1) * 150)]).flat();
+    const [near, far, dot] = [noInk(), noInk(), noInk()];
+    addInk(near, 'outer-1', { strokes: [circle] });
+    addFarInk(far, 'outer-1', { strokes: [circle] }, false, 0.024);
+    expect(far.positions.length).toBeLessThan(near.positions.length / 5);
+    addFarInk(dot, 'outer-1', { strokes: [[0, 700]] }, false, 0.024);
+    const heights = dot.positions.filter((_, i) => i % 3 === 1);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeCloseTo(0.024 * Math.sin(Math.PI / 3), 4);
   });
   it('split into parts the API accepts, losing nothing', () => {
     const long = Array.from({ length: 6001 }, (_, i) => [i % 2000, 1]).flat();
