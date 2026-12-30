@@ -102,8 +102,10 @@ export interface Ink {
   lights: number[];
   /** Light kept here instead, where `lights` is -1. */
   baked: number[];
+  /** Three corners for each triangle. */
+  index: number[];
 }
-export const noInk = (): Ink => ({ positions: [], normals: [], colors: [], lights: [], baked: [] });
+export const noInk = (): Ink => ({ positions: [], normals: [], colors: [], lights: [], baked: [], index: [] });
 
 const CORNERS = Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)] as const);
 
@@ -119,39 +121,79 @@ export function addFarInk(ink: Ink, surface: Surface, { strokes, widths }: Lines
   addInk(ink, surface, lines, isolated, undefined, false);
 }
 
-/** Adds lines as flat ribbons with rounded joins, lying on their surface. */
+/** Turns gentler than this (the cosine of about 37 degrees) are bent. Sharper ones get a round join. */
+const GENTLE = 0.8;
+
+/** Adds lines as flat ribbons lying on their surface: two corners for each point, with round ends and round sharp turns. */
 export function addInk(ink: Ink, surface: Surface, { strokes, widths }: Lines, isolated = false, sideLight?: (surface: Surface, u: number, v: number) => readonly [number, number, number], rounded = true) {
-  const normal = normalOf(surface);
-  const color = penFor(surface);
+  const [nx, ny, nz] = normalOf(surface);
+  const [red, green, blue] = penFor(surface);
   const upright = isUpright(surface);
+  // Triangles are listed so they face the player, which decides how they are lit.
+  const side = upright ? 1 : -1;
+  const aside = isDeskSide(surface) ? sideLight : undefined;
   const corner = (u: number, v: number) => {
-    ink.positions.push(...onSurface(surface, u, v));
-    ink.normals.push(...normal);
-    ink.colors.push(...color);
-    ink.lights.push(...lightOn(surface, u, v, isolated));
-    ink.baked.push(...((isDeskSide(surface) && sideLight?.(surface, u, v)) || [0, 0, 0]));
+    const [x, y, z] = onSurface(surface, u, v);
+    const [lu, lv] = lightOn(surface, u, v, isolated);
+    const [amber, olive, shade] = aside?.(surface, u, v) ?? [0, 0, 0];
+    ink.positions.push(x, y, z);
+    ink.normals.push(nx, ny, nz);
+    ink.colors.push(red, green, blue);
+    ink.lights.push(lu, lv);
+    ink.baked.push(amber, olive, shade);
+    return ink.positions.length / 3 - 1;
+  };
+  const round = (u: number, v: number, half: number) => {
+    const first = ink.positions.length / 3;
+    for (const [cu, cv] of CORNERS) corner(u + cu * half, v + cv * half);
+    for (let k = 1; k < 5; k++) ink.index.push(first, first + (upright ? k : k + 1), first + (upright ? k + 1 : k));
+  };
+  /** Both edges of the line at a point. Returns the first, and the second follows it. */
+  const edges = (u: number, v: number, su: number, sv: number) => {
+    const first = corner(u + su, v + sv);
+    corner(u - su, v - sv);
+    return first;
   };
   strokes.forEach((stroke, index) => {
-    for (let i = 0; i < stroke.length; i += 2) {
-      const half = halfOf(widths?.[index]?.[i / 2]);
-      const u = stroke[i]! * UNIT;
-      const v = stroke[i + 1]! * UNIT;
-      // A single dot has only its round end.
-      if (rounded || stroke.length === 2) for (let k = 1; k < 5; k++) {
-        // Listed so the triangle faces the player, which decides how it is lit.
-        const [b, c] = upright ? [k, k + 1] : [k + 1, k];
-        for (const [cu, cv] of [CORNERS[0]!, CORNERS[b]!, CORNERS[c]!]) corner(u + cu * half, v + cv * half);
+    const count = stroke.length / 2;
+    let u = stroke[0]! * UNIT;
+    let v = stroke[1]! * UNIT;
+    let half = halfOf(widths?.[index]?.[0]);
+    /** Direction so far, and the edges the next stretch starts from. */
+    let du = 0;
+    let dv = 0;
+    let last = -1;
+    const end = () => {
+      if (last >= 0) {
+        const here = edges(u, v, -dv * half * side, du * half * side);
+        ink.index.push(last, last + 1, here + 1, last, here + 1, here);
       }
-      if (i + 3 >= stroke.length) continue;
-      const nu = stroke[i + 2]! * UNIT;
-      const nv = stroke[i + 3]! * UNIT;
-      const length = Math.hypot(nu - u, nv - v);
+      // A single dot has only its round end.
+      if (rounded || last < 0) round(u, v, half);
+    };
+    for (let i = 1; i < count; i++) {
+      const toU = stroke[i * 2]! * UNIT;
+      const toV = stroke[i * 2 + 1]! * UNIT;
+      const length = Math.hypot(toU - u, toV - v);
       if (!length) continue;
-      const side = upright ? 1 : -1;
-      const next = halfOf(widths?.[index]?.[i / 2 + 1]);
-      const [su, sv] = [(-(nv - v) / length) * side, ((nu - u) / length) * side];
-      const [ru, rv, tu, tv] = [su * half, sv * half, su * next, sv * next];
-      for (const [a, b] of [[u + ru, v + rv], [u - ru, v - rv], [nu - tu, nv - tv], [u + ru, v + rv], [nu - tu, nv - tv], [nu + tu, nv + tv]] as const) corner(a, b);
+      const nextU = (toU - u) / length;
+      const nextV = (toV - v) / length;
+      const turn = du * nextU + dv * nextV;
+      if (last < 0) {
+        if (rounded) round(u, v, half);
+        last = edges(u, v, -nextV * half * side, nextU * half * side);
+      } else if (turn > GENTLE) {
+        const wide = (half * side) / (1 + turn);
+        const here = edges(u, v, -(dv + nextV) * wide, (du + nextU) * wide);
+        ink.index.push(last, last + 1, here + 1, last, here + 1, here);
+        last = here;
+      } else {
+        end();
+        last = edges(u, v, -nextV * half * side, nextU * half * side);
+      }
+      [u, v, du, dv] = [toU, toV, nextU, nextV];
+      half = halfOf(widths?.[index]?.[i]);
     }
+    end();
   });
 }

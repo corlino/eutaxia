@@ -9,12 +9,12 @@ const add = (live: LiveStroke, i: number) => {
   live.widths.push(50 + (i % 7));
 };
 /** Every triangle drawn, as text. */
-function triangles(numbers: ArrayLike<number>, corners: number) {
-  const all = new Set<string>();
-  for (let i = 0; i < corners * 3; i += 9) all.add(Array.from({ length: 9 }, (_, k) => numbers[i + k]!.toFixed(4)).join());
+function triangles(numbers: ArrayLike<number>, index: ArrayLike<number>, count: number) {
+  const all: string[] = [];
+  for (let i = 0; i < count; i += 3) all.push([0, 1, 2].flatMap((c) => [0, 1, 2].map((k) => numbers[index[i + c]! * 3 + k]!.toFixed(4))).join());
   return all;
 }
-const picture = (ink: LiveInk) => triangles(ink.geometry.getAttribute('position').array, ink.geometry.drawRange.count);
+const picture = (ink: LiveInk) => triangles(ink.geometry.getAttribute('position').array, ink.geometry.getIndex()!.array, ink.geometry.drawRange.count);
 
 it('looks the same as drawing the finished lines in one go, tapered ends and corners included', () => {
   const live = new LiveInk(false);
@@ -31,7 +31,7 @@ it('looks the same as drawing the finished lines in one go, tapered ends and cor
   live.settle();
   const whole = noInk();
   for (const { surface, stroke, widths } of strokes) addInk(whole, surface, { strokes: [stroke], widths: [widths] });
-  expect(picture(live)).toEqual(triangles(new Float32Array(whole.positions), whole.positions.length / 3));
+  expect(picture(live)).toEqual(triangles(new Float32Array(whole.positions), whole.index, whole.index.length));
 });
 
 it('costs no more to add to a long drawing than to a short one', () => {

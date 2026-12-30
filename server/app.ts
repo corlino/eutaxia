@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, lte, notLike, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -7,7 +7,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 import * as schema from './schema.js';
 import {
-  CODE_LETTERS, codeSchema, drawingSchema, hideSchema, idSchema, LIMITS, locationSchema, postSchema, roomKeySchema, roomKeysSchema,
+  aroundSchema, CODE_LETTERS, codeSchema, drawingSchema, hideSchema, idSchema, LIMITS, locationSchema, postSchema, roomKeySchema, roomKeysSchema,
   type AdminItem, type Post, type Surface,
 } from './shared.js';
 
@@ -90,6 +90,39 @@ export function createApp({ db, rateSecret, adminSecret }: Settings) {
   /** Leaves out widths where there are none. */
   const showDrawing = <T extends { surface: string; widths: number[][] | null }>({ widths, ...row }: T) => ({ ...row, surface: row.surface as Surface, ...(widths && { widths }) });
 
+  /**
+   * What is new in many rooms at once, oldest first. Each reply holds as much as is sensible, and `complete` says whether
+   * that was all. Asking again after `latest` finds only what has been drawn since.
+   */
+  app.get('/around', async (c) => {
+    const listed = (name: string) => c.req.query(name)?.split(',') ?? [];
+    const { rooms, outside } = check(aroundSchema, { rooms: listed('rooms'), outside: listed('outside') });
+    const after = check(idSchema, c.req.query('after'));
+    const next = db.select({ id: drawings.id, size: sql<number>`pg_column_size(${drawings.strokes}) + coalesce(pg_column_size(${drawings.widths}), 0)`.as('size') }).from(drawings)
+      .where(and(eq(drawings.hidden, false), gt(drawings.id, after), inArray(drawings.room, [...rooms, ...outside]),
+        ...(outside.length ? [or(and(notLike(drawings.surface, 'wall%'), notLike(drawings.surface, 'desk%')), ...(rooms.length ? [inArray(drawings.room, rooms)] : []))] : [])))
+      .orderBy(drawings.id).limit(LIMITS.together.drawings + 1).as('next');
+    const summed = db.select({
+      id: next.id,
+      total: sql<number>`sum(${next.size}) over (order by ${next.id})`.as('total'),
+      place: sql<number>`row_number() over (order by ${next.id})`.as('place'),
+      found: sql<number>`count(*) over ()`.as('found'),
+    }).from(next).as('summed');
+    const [rows, [newest]] = await Promise.all([
+      db.select({ id: drawings.id, room: drawings.room, surface: drawings.surface, strokes: drawings.strokes, widths: drawings.widths, found: summed.found })
+        .from(summed).innerJoin(drawings, eq(drawings.id, summed.id))
+        .where(and(lte(summed.total, LIMITS.together.bytes), lte(summed.place, LIMITS.together.drawings))).orderBy(drawings.id),
+      db.select({ id: drawings.id }).from(drawings).orderBy(desc(drawings.id)).limit(1),
+    ]);
+    c.header('cache-control', WORLD_REFRESH);
+    return c.json({
+      complete: rows.length === Number(rows[0]?.found ?? 0),
+      latest: newest?.id ?? 0,
+      drawings: rows.map(({ found: _, ...row }) => showDrawing(row)),
+    });
+  });
+
+  // The next two serve games opened before `/around` existed.
   /**
    * Everything in the rooms around a player, in one request. If there is too much for one reply it says so,
    * and the game asks room by room instead. With `after`, it gives a page at a time, for rooms seen from afar.

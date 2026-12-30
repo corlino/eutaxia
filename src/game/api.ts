@@ -30,10 +30,10 @@ const secretly = (secret: string) => ({ headers: { authorization: `Bearer ${secr
 
 export const api = {
   // Sorted, so everyone near the same rooms shares one saved copy.
-  drawingsNear: (rooms: string[]) => call<{ complete: boolean; drawings: (Drawing & { room: string })[] }>(`/drawings?rooms=${[...rooms].sort().join()}`),
-  /** One page of the same, oldest first. */
-  drawingsAfter: (rooms: string[], after: number) => call<{ complete: boolean; drawings: (Drawing & { room: string })[] }>(`/drawings?rooms=${[...rooms].sort().join()}&after=${after}`),
-  drawings: (room: string, after: number) => call<{ drawings: Drawing[]; more: boolean }>(`/rooms/${room}/drawings${after ? `?after=${after}` : ''}`),
+  around: (rooms: string[], outside: string[], after: number) => {
+    const list = (name: string, keys: string[]) => (keys.length ? `${name}=${[...keys].sort().join()}&` : '');
+    return call<{ complete: boolean; latest: number; drawings: (Drawing & { room: string })[] }>(`/around?${list('rooms', rooms)}${list('outside', outside)}after=${after}`);
+  },
   // keepalive lets a save finish even if the page is closing.
   draw: (drawing: { room: string; surface: Surface; strokes: number[][]; widths?: number[][] }) => call<{ id: number }>('/drawings', drawing, { keepalive: true }),
   posts: () => call<{ posts: Post[] }>('/posts'),

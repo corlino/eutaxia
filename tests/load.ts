@@ -42,7 +42,7 @@ async function crowd(url: string, rooms: string[], people: number, choose: () =>
     while (performance.now() < until) {
       const kind = choose();
       const near = Array.from({ length: 9 }, () => (rooms.length && Math.random() < 0.3 ? pick(rooms) : roomName()));
-      const path = { room: `/rooms/${near[0]}/drawings`, rooms: `/drawings?rooms=${near.join()}`, posts: '/posts', draw: '/drawings', post: '/posts' }[kind];
+      const path = { room: `/rooms/${near[0]}/drawings`, rooms: `/around?rooms=${near.join()}&after=0`, posts: '/posts', draw: '/drawings', post: '/posts' }[kind];
       const data = kind === 'draw' ? { room: near[0], surface: 'floor', strokes: [Array.from({ length: 160 }, (_, i) => i * 9)] } : kind === 'post' ? { name: 'Load', message: 'A test post.' } : undefined;
       const from = performance.now();
       const reply = await fetch(`${url}/api${path}`, {

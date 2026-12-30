@@ -122,6 +122,9 @@ varying float vTurn;
   varying vec3 vBaked;
   attribute vec3 color;
   varying vec3 vColour;
+  attribute float born;
+  uniform float now;
+  varying float vThere;
 #endif
 void main() {
   mat4 place = modelMatrix;
@@ -151,6 +154,7 @@ void main() {
   #endif
   #ifdef INK
     vColour = color;
+    vThere = born > 0.0 ? clamp((now - born) / FADE_IN, 0.0, 1.0) : 1.0;
   #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
@@ -267,6 +271,7 @@ vec3 sheen(float gloss, vec3 light) {
 #endif
 #ifdef INK
   varying vec3 vBaked;
+  varying float vThere;
 #endif
 #ifdef ONE_BOOK
   uniform vec3 one;
@@ -357,11 +362,16 @@ void main() {
   gl_FragColor = vec4(result * seen, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  #ifdef INK
+    gl_FragColor.a = vThere;
+  #endif
 }`;
 
 const number = (value: number) => value.toFixed(5);
 const DEFINES = {
   FAR: number(VIEW),
+  /** Seconds that drawings take to appear. */
+  FADE_IN: number(0.6),
   BRIGHTEST: number(BRIGHTEST),
   INSIDE: number(WALL_IN + 0.2),
   LAMP: `vec3(${number(LANTERN.out)}, ${number(LANTERN.along)}, ${number((LANTERN.low + LANTERN.high) / 2)})`,
@@ -428,6 +438,8 @@ export function halo() {
   });
 }
 
-export const inkMaterial = paint('INK', {}, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+/** In seconds, for drawings that are fading in. */
+export const inkClock = { value: 0 };
+export const inkMaterial = paint('INK', { now: inkClock }, { transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 export const setLights = (geometry: BufferGeometry, lights: ArrayLike<number>) => geometry.setAttribute('lightAt', new BufferAttribute(new Float32Array(lights), 2));

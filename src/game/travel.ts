@@ -53,6 +53,8 @@ export async function travelTo(to: Location) {
   highlight.restore(to);
   void captureMouse(); // so the player has the view back the moment they arrive
   const kind: Promise<RoomKind> = library.describe(to).then((about) => about.kind);
+  let going = true;
+  kind.then((there) => going && (world.ahead = { room: to, kind: there }), () => {}); // a failure is reported below
   try {
     if (!ui.calm && (await goDirect(to))) return;
     if (!ui.calm) {
@@ -86,6 +88,8 @@ export async function travelTo(to: Location) {
   } finally {
     arrived = null;
     world.trip = null;
+    going = false;
+    world.ahead = null;
     ui.setDark(false);
     ui.show({ at: 'library' });
   }

@@ -18,6 +18,8 @@ export const LIMITS = {
   /** Line widths, in tenths of 2 mm: 2 mm to 2 cm. */
   widths: { least: 10, most: 100 },
   drawingsPerPage: 100,
+  /** The most in one reply about many rooms. Vercel allows 4.5 MB, and lines take up to twice their stored size when sent. */
+  together: { drawings: 500, bytes: 1_200_000 },
   /** Rooms in one request. Each name is 65 characters, so this keeps addresses well under Vercel's limit of 14 KB. */
   roomsAtOnce: 100,
   /** The forum shows only this many, the latest. */
@@ -43,6 +45,9 @@ export type Surface = (typeof SURFACES)[number];
 
 export const roomKeySchema = z.string().regex(/^[0-9a-f]{64}$/);
 export const roomKeysSchema = z.array(roomKeySchema).min(1).max(LIMITS.roomsAtOnce);
+/** Rooms wanted whole, and rooms whose inner walls and desks cannot be seen from where the player is. */
+export const aroundSchema = z.strictObject({ rooms: z.array(roomKeySchema), outside: z.array(roomKeySchema) })
+  .refine(({ rooms, outside }) => rooms.length + outside.length >= 1 && rooms.length + outside.length <= LIMITS.roomsAtOnce, 'Ask for 1 to 100 rooms.');
 export const idSchema = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 /** Each stroke is u, v, u, v ... along its surface. */

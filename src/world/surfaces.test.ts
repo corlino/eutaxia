@@ -245,6 +245,20 @@ describe('strokes', () => {
     const heights = dot.positions.filter((_, i) => i % 3 === 1);
     expect(Math.max(...heights) - Math.min(...heights)).toBeCloseTo(0.024 * Math.sin(Math.PI / 3), 4);
   });
+  it('keep their width round gentle bends, using about two corners for each point', () => {
+    const wave = Array.from({ length: 200 }, (_, i) => [i * 8 - 800, 700 + Math.round(Math.sin(i / 6) * 40)]).flat();
+    const ink = noInk();
+    addInk(ink, 'wall-1', { strokes: [wave] });
+    const count = ink.positions.length / 3;
+    expect(count).toBeLessThan(200 * 2 + 20);
+    // Corners come in pairs after the round start, half a line to each side.
+    for (let i = 6; i + 1 < count - 6; i += 2) {
+      const [a, b] = [ink.positions.slice(i * 3, i * 3 + 3), ink.positions.slice(i * 3 + 3, i * 3 + 6)];
+      const across = Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+      expect(across).toBeGreaterThan(0.0109);
+      expect(across).toBeLessThan(0.0118);
+    }
+  });
   it('split into parts the API accepts, losing nothing', () => {
     const long = Array.from({ length: 6001 }, (_, i) => [i % 2000, 1]).flat();
     const many = Array.from({ length: 450 }, () => [1, 2, 3, 4]);
@@ -265,15 +279,17 @@ describe('strokes', () => {
     const ink = noInk();
     addInk(ink, 'wall-2', { strokes: [[0, 0, 100, 100]] });
     expect(ink.positions.length).toBe(ink.normals.length);
-    expect(ink.positions.length / 9).toBe(4 * 2 + 2);
+    expect(ink.index.length / 3).toBe(4 * 2 + 2);
   });
   it('face the player on every surface, so they catch the light', () => {
     for (const surface of SURFACES) {
       const ink = noInk();
       addInk(ink, surface, { strokes: [[0, 500, 40, 560, 90, 480]], widths: [[20, 80, 30]] });
-      const { positions: p, normals: n } = ink;
-      for (let i = 0; i < p.length; i += 9) {
-        const [a, b, c, d, e, f] = [3, 4, 5, 6, 7, 8].map((k) => p[i + k]! - p[i + (k % 3)]!) as [number, number, number, number, number, number];
+      const { positions, normals: n, index } = ink;
+      for (let t = 0; t < index.length; t += 3) {
+        const p = [0, 1, 2].flatMap((c) => positions.slice(index[t + c]! * 3, index[t + c]! * 3 + 3));
+        const i = index[t]! * 3;
+        const [a, b, c, d, e, f] = [3, 4, 5, 6, 7, 8].map((k) => p[k]! - p[k % 3]!) as [number, number, number, number, number, number];
         expect((b * f - c * e) * n[i]! + (c * d - a * f) * n[i + 1]! + (a * e - b * d) * n[i + 2]!).toBeGreaterThan(0);
       }
     }

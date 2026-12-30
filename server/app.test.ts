@@ -95,6 +95,48 @@ describe('drawings seen from afar', () => {
   });
 });
 
+describe('drawings around a player', () => {
+  const around = async (rooms: string[], after = 0) => (await send(`/around?rooms=${rooms.join()}&after=${after}`)).json();
+  it('come many at a time, and later only what is new', async () => {
+    const rooms = [room(6000), room(6001)];
+    expect(await around(rooms)).toMatchObject({ complete: true, drawings: [] });
+    for (let i = 0; i < 130; i++) await send('/drawings', mark(6000 + (i % 2)), { ip: `10.3.0.${i}` });
+    const first = await around(rooms);
+    expect([first.complete, first.drawings.length]).toEqual([true, 130]);
+    await send('/drawings', mark(6001), { ip: '10.3.1.1' });
+    const later = await around(rooms, first.latest);
+    expect(later.drawings.map((d: { room: string }) => d.room)).toEqual([room(6001)]);
+    expect(later.latest).toBeGreaterThan(first.latest);
+  });
+  it('are cut into replies Vercel can carry, losing nothing', async () => {
+    const line = () => Array.from({ length: LIMITS.points * 2 }, () => Math.round(Math.random() * 14000 - 7000));
+    for (let i = 0; i < 90; i++) expect((await send('/drawings', { ...mark(6100), strokes: [line()], widths: [Array.from({ length: LIMITS.points }, () => 10 + Math.round(Math.random() * 90))] }, { ip: `10.4.0.${i}` })).status).toBe(201);
+    let after = 0;
+    const seen: number[] = [];
+    let replies = 0;
+    for (let complete = false; !complete; replies++) {
+      const text = await (await send(`/around?rooms=${room(6100)}&after=${after}`)).text();
+      expect(text.length).toBeLessThan(4_000_000);
+      const reply = JSON.parse(text);
+      expect(reply.drawings.length).toBeGreaterThan(0);
+      seen.push(...reply.drawings.map((d: { id: number }) => d.id));
+      [after, complete] = [seen.at(-1)!, reply.complete];
+    }
+    expect(replies).toBeGreaterThan(1);
+    expect(new Set(seen).size).toBe(90);
+  });
+  it('leave out inner walls and desks from afar', async () => {
+    for (const surface of ['wall-1', 'desk', 'desk-left', 'outer-2', 'frame-1', 'floor']) await send('/drawings', { ...mark(6200), surface });
+    const surfaces = async (query: string) => (await (await send(`/around?${query}&after=0`)).json()).drawings.map((d: { surface: string }) => d.surface);
+    expect(await surfaces(`outside=${room(6200)}`)).toEqual(['outer-2', 'frame-1', 'floor']);
+    // Both kinds of room can share a request.
+    await send('/drawings', { ...mark(6201), surface: 'wall-3' });
+    expect(await surfaces(`rooms=${room(6201)}&outside=${room(6200)}`)).toEqual(['outer-2', 'frame-1', 'floor', 'wall-3']);
+    const many = Array.from({ length: 60 }, (_, i) => room(i)).join();
+    for (const bad of ['after=0', `rooms=${room(1)}`, `rooms=x&after=0`, `rooms=${many}&outside=${many}&after=0`]) expect((await send(`/around?${bad}`)).status).toBe(400);
+  });
+});
+
 describe('forum', () => {
   it('keeps names and messages exactly, newest first, and never caches', async () => {
     const message = '<script>alert(1)</script>\nF12 · R408,-93 · W2 · S5 · V17';

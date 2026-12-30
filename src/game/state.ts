@@ -29,6 +29,8 @@ export const world: {
   eye: number | null;
   aim: Aim;
   trip: Trip | null;
+  /** Where a trip is going, once known, so its drawings can be made ready on the way. */
+  ahead: { room: Location; kind: RoomKind } | null;
   /** How far the on-screen joystick is pushed, from -1 to 1. */
   stick: { forward: number; right: number };
   camera: Camera | null;
@@ -47,6 +49,7 @@ function begin() {
     eye: null,
     aim: null,
     trip: null,
+    ahead: null,
     stick: { forward: 0, right: 0 },
     camera: null,
   };

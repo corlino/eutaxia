@@ -137,7 +137,10 @@ test('a line carries on round a corner, and is saved on both walls', async ({ pa
 test('drawings show on other towers, floors away, without asking for the same rooms twice', async ({ page, request }, info) => {
   const floor = FLOORS[info.project.name]! + 110;
   const asked: string[][] = [];
-  page.on('request', (each) => each.url().includes('/api/drawings?rooms=') && asked.push(new URL(each.url()).searchParams.get('rooms')!.split(',')));
+  page.on('request', (each) => {
+    const { pathname, searchParams } = new URL(each.url());
+    if (pathname === '/api/around') asked.push(['rooms', 'outside'].flatMap((name) => searchParams.get(name)?.split(',') ?? []));
+  });
   // Three floors down on the next tower: its own requests name it first, among the nearest rooms.
   await enter(page, `F${floor - 3} R2,0`);
   await expect.poll(() => asked.length).toBeGreaterThan(2);
@@ -159,8 +162,8 @@ test('a crowded room still shows every drawing', async ({ page, request }, info)
   await enter(page, `F${floor} R1,0`);
   await expect(page.getByTestId('readout')).toContainText('drawings: 0');
   // Learn the room's saved name from the game's own requests, then fill the rooms in view past one reply.
-  // Requests for rooms far off have `after`, and one from the first visit can still be on its way.
-  const asked = page.waitForRequest((each) => each.url().includes('/api/drawings?rooms=') && !each.url().includes('&after='));
+  // The closest nine are asked for by themselves. Requests for others from the first visit can still be on their way.
+  const asked = page.waitForRequest((each) => each.url().includes('/api/around?rooms=') && new URL(each.url()).searchParams.get('rooms')!.split(',').length === 9);
   await page.reload();
   const [first, second] = new URL((await asked).url()).searchParams.get('rooms')!.split(',');
   for (let i = 0; i < 101; i++) {
@@ -168,5 +171,20 @@ test('a crowded room still shows every drawing', async ({ page, request }, info)
     expect(reply.status()).toBe(201);
   }
   await page.reload();
-  await expect(page.getByTestId('readout')).toContainText('drawings: 101');
+  await expect(page.getByTestId('readout')).toContainText('drawings: 101, further off: 0, waiting: 0');
+});
+
+test('a trip asks for the drawings where it is going long before it gets there', async ({ page }, info) => {
+  const floor = FLOORS[info.project.name]! + 1140;
+  await openComputer(page, false);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByLabel('Address or code').check();
+  await page.getByRole('textbox').fill(`F${floor} R1,0`);
+  await page.getByRole('button', { name: 'Find' }).click();
+  const go = page.getByRole('button', { name: 'Go to location' });
+  await expect(go).toBeVisible();
+  const asked = page.waitForRequest((each) => each.url().includes('/api/around?'));
+  await go.click();
+  await asked;
+  await expect(page.getByTestId('readout')).toContainText('leaving', { timeout: 2000 });
 });
