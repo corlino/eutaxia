@@ -188,3 +188,37 @@ test('a trip asks for the drawings where it is going long before it gets there',
   await asked;
   await expect(page.getByTestId('readout')).toContainText('leaving', { timeout: 2000 });
 });
+
+test('lines are saved while the player goes on drawing, and when they leave without finishing', async ({ browser }, info) => {
+  test.setTimeout(90_000);
+  const room = `F${FLOORS[info.project.name]! + 1170} R1,0`;
+  const ana = await (await browser.newContext()).newPage();
+  await enter(ana, room);
+  await ana.keyboard.press('e');
+  const done = ana.getByRole('button', { name: 'Done' });
+  await expect(done).toBeVisible();
+  const saves: number[] = [];
+  ana.on('response', (each) => each.request().method() === 'POST' && saves.push(each.status()));
+  await scribble(ana);
+  expect(saves).toEqual([]);
+  await expect.poll(() => saves.length, { timeout: 35_000 }).toBe(1);
+  // Nothing on the screen says so, and the pen still works.
+  await expect(done).toBeVisible();
+  await expect(ana.getByRole('alert')).toHaveCount(0);
+  await expect(ana.getByTestId('readout')).toContainText('drawings: 1,');
+  // The next line is saved at once when the page is hidden, as when a phone changes app.
+  await scribble(ana);
+  await ana.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => saves.length, { timeout: 5000 }).toBe(2);
+  expect(saves).toEqual([201, 201]);
+  // Finishing has nothing left to save.
+  await done.click();
+  await ana.waitForTimeout(500);
+  expect(saves).toHaveLength(2);
+  const ben = await (await browser.newContext()).newPage();
+  await enter(ben, room);
+  await expect(ben.getByTestId('readout')).toContainText('drawings: 2,');
+});

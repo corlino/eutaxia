@@ -149,10 +149,11 @@ function Speaker({ on, change }: { on: boolean; change: (on: boolean) => void })
   );
 }
 
-/** Appears only when drawings could not be saved. */
+/** Appears only when drawings could not be saved, and never while the player is drawing. */
 function Unsaved() {
   const problem = useInterface((state) => state.problem);
-  return problem ? <p className="unsaved" role="alert">{problem}</p> : null;
+  const drawing = useInterface((state) => state.screen.at === 'scribe');
+  return problem && !drawing ? <p className="unsaved" role="alert">{problem}</p> : null;
 }
 
 function Measure({ readout }: { readout: React.RefObject<HTMLPreElement | null> }) {

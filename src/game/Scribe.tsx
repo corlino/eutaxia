@@ -9,7 +9,7 @@ import { simplify, toUnits, type Lines } from '../world/strokes.ts';
 import { isWall, spotAt, type Spot } from '../world/surfaces.ts';
 import { trace, type Touch } from '../world/trace.ts';
 import { LiveInk, type LiveStroke } from './liveInk.ts';
-import { addMine, roomNames } from './marks.ts';
+import { addMine, roomNames, sendAll } from './marks.ts';
 import { captureMouse, releaseMouse } from './mouse.ts';
 import { inkMaterial } from './paint.ts';
 import { rayAt } from './ray.ts';
@@ -18,10 +18,12 @@ import { currentRoom, useInterface, world } from './state.ts';
 
 /** Shortest distance between points while drawing, in units of 2 mm. */
 const SPARE = 3;
+/** Finished lines are saved this often while the player goes on drawing, so little is lost if the page closes or crashes. */
+const SAVE_SECONDS = 30;
 
 type Mark = Pick<Placed, 'travelled' | 'width'>;
 
-/** What has been drawn in one room since the player started. A line can cross into the next. */
+/** What has been drawn in one room since it was last saved. A line can cross into the next. */
 interface Piece {
   mesh: Mesh<BufferGeometry>;
   ink: LiveInk;
@@ -32,7 +34,7 @@ interface Piece {
 /**
  * Press E facing a surface to stand still and draw with the mouse. Lines carry on round corners and
  * over edges onto whatever else can be drawn on. Pressing E again, Esc or
- * the check mark finishes, which saves the marks for good.
+ * the check mark finishes. Lines are saved for good as the player goes along, without a word.
  */
 export function Scribe() {
   const camera = useThree((state) => state.camera);
@@ -70,6 +72,8 @@ export function Scribe() {
     let line: Placed[] = [];
     /** The finger or mouse that is drawing. Any others are ignored. */
     let pen: number | null = null;
+    /** Time to save, as soon as no line is half finished. */
+    let due = false;
 
     const nameOf = ({ floor, q, r }: Spot['room']) => roomNames(origin, [{ floor: steps.floor + floor, q: steps.q + q, r: steps.r + r }]).then(([name]) => name!);
     const pieceFor = ({ room }: Spot): Piece => {
@@ -192,19 +196,20 @@ export function Scribe() {
         ink.settle();
         mesh.geometry = ink.geometry;
       }
+      if (due) void save();
     };
 
-    let saved = false;
+    /** Hands finished lines over to be saved. They stay in view, and the player can go on drawing. */
     const save = () => {
-      if (saved) return;
-      saved = true;
-      up();
-      for (const { mesh, name, lines } of pieces.values()) {
+      due = false;
+      const finished = [...pieces.values()];
+      pieces.clear();
+      return Promise.all(finished.map(({ mesh, name, lines }) => {
         const remove = () => {
           fresh.remove(mesh);
           mesh.geometry.dispose();
         };
-        void name.then((room) => {
+        return name.then((room) => {
           for (const [surface, { strokes, widths }] of lines) {
             const less = strokes.map((stroke, i) => simplify(stroke, widths[i]!));
             addMine(room, surface, { strokes: less.map(({ stroke }) => stroke), widths: less.map((each) => each.widths!) });
@@ -215,20 +220,34 @@ export function Scribe() {
           useInterface.getState().setProblem('Your drawing could not be saved.');
           remove();
         });
-      }
+      }));
+    };
+    const timer = setInterval(() => {
+      due = true;
+      if (pen === null) void save(); // or else when the line is finished
+    }, SAVE_SECONDS * 1000);
+    /** Phones often close a hidden page without telling it. */
+    const leave = (event: Event) => {
+      if (event.type !== 'pagehide' && !document.hidden) return;
+      up();
+      void save().then(sendAll);
     };
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
-    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', leave);
+    window.addEventListener('pagehide', leave);
     return () => {
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
       canvas.removeEventListener('pointercancel', up);
-      window.removeEventListener('pagehide', save);
-      save();
+      document.removeEventListener('visibilitychange', leave);
+      window.removeEventListener('pagehide', leave);
+      clearInterval(timer);
+      up();
+      void save();
     };
   }, [camera, canvas, fresh, screen]);
 

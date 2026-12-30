@@ -26,8 +26,8 @@ export const LIMITS = {
   postsShown: 20,
   /** Most saves from one connection in each window. */
   rate: {
-    // One drawing across a corner is saved as one part for each surface.
-    drawing: { most: 100, minutes: 10 },
+    // A drawing is saved every 30 seconds while it goes on, in one part for each surface. Friends can share a connection.
+    drawing: { most: 300, minutes: 10 },
     post: { most: 8, minutes: 10 },
     code: { most: 60, minutes: 10 },
     admin: { most: 10, minutes: 15 },

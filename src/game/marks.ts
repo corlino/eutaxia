@@ -160,7 +160,10 @@ export async function refreshRooms(near: string[], others: Wanted) {
 }
 
 let unsentId = -1;
-const unsent: (Drawing & { room: string })[] = [];
+type Unsent = Drawing & { room: string };
+const unsent: Unsent[] = [];
+/** Those on their way to the server now. */
+const leaving = new Set<Unsent>();
 let sending = false;
 
 /** Shows the player's strokes at once, and saves them in the background. */
@@ -175,40 +178,53 @@ export function addMine(room: string, surface: Surface, lines: Lines) {
   void send();
 }
 
+/** Saves one drawing. Fails only if it is worth trying again. */
+async function save(item: Unsent) {
+  const { id, room, ...lines } = item;
+  leaving.add(item);
+  try {
+    const saved = await api.draw({ room, ...lines });
+    const drawing = { id: saved.id, ...lines };
+    const marks = rooms.get(room);
+    if (marks) {
+      marks.drawings.delete(id);
+      marks.drawings.set(saved.id, drawing);
+    }
+    rememberMine({ ...drawing, room, time: Date.now() });
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 400)) throw error;
+    // It will never be accepted, so do not let it hold up the rest.
+    console.error(error);
+    const marks = rooms.get(room);
+    if (marks?.drawings.delete(id)) {
+      marks.mine = marks.mine.filter((drawing) => drawing.id !== id);
+      marks.removed++;
+    }
+  } finally {
+    leaving.delete(item);
+  }
+  unsent.splice(unsent.indexOf(item), 1);
+}
+
 async function send() {
   if (sending) return;
   sending = true;
   const { setProblem } = useInterface.getState();
-  while (unsent.length) {
-    const { id, room, ...lines } = unsent[0]!;
+  for (let item; (item = unsent.find((each) => !leaving.has(each))); ) {
     try {
-      const saved = await api.draw({ room, ...lines });
-      const drawing = { id: saved.id, ...lines };
-      const marks = rooms.get(room);
-      if (marks) {
-        marks.drawings.delete(id);
-        marks.drawings.set(saved.id, drawing);
-      }
-      rememberMine({ ...drawing, room, time: Date.now() });
-      unsent.shift();
+      await save(item);
       setProblem('');
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400) {
-        // It will never be accepted, so do not let it hold up the rest.
-        console.error(error);
-        unsent.shift();
-        const marks = rooms.get(room);
-        if (marks?.drawings.delete(id)) {
-          marks.mine = marks.mine.filter((drawing) => drawing.id !== id);
-          marks.removed++;
-        }
-        continue;
-      }
       setProblem(`Your drawing is not saved yet. ${error instanceof ApiError ? error.message : ''} Keep this page open.`);
       await new Promise((done) => setTimeout(done, RETRY_SECONDS * 1000));
     }
   }
   sending = false;
+}
+
+/** Sends everything now instead of one at a time, since the page may be about to close. */
+export function sendAll() {
+  for (const item of unsent) if (!leaving.has(item)) save(item).catch(() => void send());
 }
 
 window.addEventListener('beforeunload', (event) => {
