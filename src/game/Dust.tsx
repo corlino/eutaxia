@@ -11,7 +11,7 @@ import { world } from './state.ts';
  */
 const BLOCK = [SPACING / 2, STOREY, (SPACING * Math.sqrt(3)) / 4] as const;
 const COPIES = [2, 3, 2] as const;
-const IN_A_BLOCK = 600;
+const IN_A_BLOCK = 240;
 
 function specks() {
   const positions: number[] = [];
