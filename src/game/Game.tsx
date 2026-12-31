@@ -7,6 +7,7 @@ import { reach, VIEW } from '../world/neighbourhood.ts';
 import { Books } from './Books.tsx';
 import { Computer } from './Computer.tsx';
 import { Drawings, marksInView } from './Drawings.tsx';
+import { Dust } from './Dust.tsx';
 import { Library } from './Library.tsx';
 import { Notice } from './Notice.tsx';
 import { aimAt } from '../world/aim.ts';
@@ -90,6 +91,7 @@ export function Game() {
         <Canvas camera={{ fov: 70, near: 0.05, far: VIEW + 20 }} dpr={Math.min(sharpness, window.devicePixelRatio)} gl={{ powerPreference: 'high-performance', toneMapping: AgXToneMapping }}>
           <color attach="background" args={['#000000']} />
           <Player />
+          <Dust />
           <Library />
           <Books />
           <Drawings />

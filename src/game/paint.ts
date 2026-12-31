@@ -8,7 +8,7 @@ import pictureUrl from '../light/light.png?url';
 import { BRIGHTEST } from '../world/lightmap.ts';
 import { LOOKS, M } from '../world/materials.ts';
 import { VIEW } from '../world/neighbourhood.ts';
-import { BOOK, CASE, LANTERN, WALL_IN } from '../world/plan.ts';
+import { BALCONY, BOOK, CASE, LANTERN, WALL_IN } from '../world/plan.ts';
 import { TITLE_LENGTH } from '../engine/constants.ts';
 import { CLOTH_COLOURS, CLOTHS } from '../engine/fingerprints.ts';
 import { LETTERS, SPINE } from './spines.ts';
@@ -433,6 +433,52 @@ export function halo() {
         float edge = max(0.0, 1.0 - length(vCorner));
         vec3 tint = mix(amber * 0.045, vec3(0.5, 0.55, 0.2) * 0.14, vOlive);
         gl_FragColor = vec4(tint * edge * edge * edge * vSeen * 3.0, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Dust in the air around the player. `size` is the block it fills, in metres. */
+export function dustMaterial(size: [number, number, number]) {
+  return new ShaderMaterial({
+    uniforms: { time: { value: 0 }, tall: { value: 1 }, there: { value: 0 } },
+    defines: { SIZE: `vec3(${size.map(number).join(', ')})`, INSIDE: DEFINES.INSIDE, BALCONY: number(BALCONY) },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float seed;
+      uniform float time;
+      uniform float tall;
+      uniform float there;
+      varying float vThere;
+      varying vec3 vTint;
+      void main() {
+        float turn = seed * 6.2831853;
+        // Each speck wanders in its own slow loop while all of them sink and drift together.
+        vec3 drift = vec3(0.035, -0.02, 0.022) * time
+          + vec3(sin(time * (0.11 + seed * 0.13) + turn), 0.6 * sin(time * (0.09 + fract(seed * 7.0) * 0.12) + turn * 3.0), cos(time * (0.1 + fract(seed * 13.0) * 0.12) + turn * 2.0)) * 0.35;
+        vec3 away = mod(position + drift - cameraPosition, SIZE) - SIZE * 0.5;
+        vec3 at = cameraPosition + away;
+        float distance = length(away);
+        vec4 view = viewMatrix * vec4(at, 1.0);
+        gl_Position = projectionMatrix * view;
+        float wide = mix(0.008, 0.022, pow(fract(seed * 31.0), 3.0)) * projectionMatrix[1][1] * tall * 0.5 / max(0.1, -view.z);
+        gl_PointSize = max(wide, 2.0);
+        float side = floor(atan(at.z, at.x) / 1.0471976 + 0.5) * 1.0471976;
+        float reach = dot(at.xz, vec2(cos(side), sin(side)));
+        float inside = 1.0 - step(INSIDE, reach);
+        // Outside it is only seen where lamps light it.
+        float lit = mix(exp(-max(0.0, reach - BALCONY) * 0.3), 1.0, inside);
+        vThere = there * lit * min(1.0, wide / 2.0) * smoothstep(0.35, 1.0, distance) * (1.0 - smoothstep(4.0, 6.6, distance))
+          * (0.6 + 0.4 * sin(time * (0.4 + fract(seed * 5.0)) + turn * 5.0)) * 0.95;
+        vTint = mix(vec3(1.0, 0.62, 0.3), vec3(0.8, 0.85, 0.42), inside);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vThere;
+      varying vec3 vTint;
+      void main() {
+        float edge = 1.0 - smoothstep(0.15, 0.5, length(gl_PointCoord - 0.5));
+        gl_FragColor = vec4(vTint, edge * vThere);
         #include <colorspace_fragment>
       }`,
   });
